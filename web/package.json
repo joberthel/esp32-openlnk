@@ -10,6 +10,7 @@
   "dependencies": {
     "@dnd-kit/vue": "^0.5.3",
     "@headlessui/vue": "^1.7.23",
+    "@heroicons/vue": "^2.2.0",
     "vue": "^3.5.13"
   },
   "devDependencies": {

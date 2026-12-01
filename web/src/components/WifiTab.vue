@@ -36,10 +36,11 @@
             type="button"
             :aria-pressed="showPass"
             :aria-label="showPass ? 'Hide Wi-Fi password' : 'Show Wi-Fi password'"
-            class="absolute top-1/2 right-2 -translate-y-1/2 rounded px-2 py-0.5 text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+            class="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
             @click="showPass = !showPass"
           >
-            {{ showPass ? 'Hide' : 'Show' }}
+            <EyeSlashIcon v-if="showPass" aria-hidden="true" class="h-4 w-4" />
+            <EyeIcon v-else aria-hidden="true" class="h-4 w-4" />
           </button>
         </div>
       </label>
@@ -73,10 +74,11 @@
         v-for="n in networks"
         :key="n.ssid"
         type="button"
-        class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 transition hover:border-amber-500"
+        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 transition hover:border-amber-500"
         @click="form.wifi_ssid = n.ssid"
       >
-        {{ n.ssid }} ({{ n.rssi }} dBm{{ n.enc ? ' · Lock' : '' }})
+        <LockClosedIcon v-if="n.enc" aria-hidden="true" class="h-3.5 w-3.5 text-slate-400" />
+        <span>{{ n.ssid }} ({{ n.rssi }} dBm)</span>
       </button>
     </div>
 
@@ -99,6 +101,7 @@
 
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue';
+import { EyeIcon, EyeSlashIcon, LockClosedIcon } from '@heroicons/vue/20/solid';
 import AlertBanner from './ui/AlertBanner.vue';
 import BaseButton from './ui/BaseButton.vue';
 import BaseCard from './ui/BaseCard.vue';

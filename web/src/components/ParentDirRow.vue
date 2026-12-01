@@ -11,7 +11,7 @@
         class="flex items-center gap-2 text-left text-sky-400 hover:text-sky-300 hover:underline"
         @click="$emit('navigate', parentPath)"
       >
-        <span aria-hidden="true">[..]</span>
+        <ArrowUturnLeftIcon aria-hidden="true" class="h-4 w-4 shrink-0" />
         <span>..</span>
         <span v-if="isDropTarget" class="ml-2 font-sans text-xs font-medium text-amber-300">
           Drop here to move to {{ parentPath }}
@@ -24,6 +24,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useDroppable } from '@dnd-kit/vue';
+import { ArrowUturnLeftIcon } from '@heroicons/vue/20/solid';
 
 const props = defineProps<{
   parentPath: string;

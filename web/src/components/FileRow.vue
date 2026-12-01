@@ -14,9 +14,9 @@
           type="button"
           :aria-label="`Drag ${item.name} to move`"
           title="Drag to move into folder"
-          class="shrink-0 cursor-grab rounded px-1 py-0.5 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200 active:cursor-grabbing"
+          class="shrink-0 cursor-grab rounded p-1 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200 active:cursor-grabbing"
         >
-          <span aria-hidden="true">::</span>
+          <Bars2Icon aria-hidden="true" class="h-4 w-4" />
         </button>
 
         <button
@@ -26,16 +26,17 @@
           class="flex items-center gap-2 text-left text-amber-300 hover:text-amber-200 hover:underline"
           @click="$emit('openDir', fullPath)"
         >
-          <span aria-hidden="true">[DIR]</span>
+          <FolderIcon aria-hidden="true" class="h-4 w-4 shrink-0 text-amber-400" />
           <span>{{ item.name }}</span>
         </button>
 
         <a
           v-else
           :href="`/api/download?path=${encodeURIComponent(fullPath)}`"
-          class="text-slate-100 hover:text-amber-400 hover:underline"
+          class="flex items-center gap-2 text-slate-100 hover:text-amber-400 hover:underline"
         >
-          {{ item.name }}
+          <DocumentIcon aria-hidden="true" class="h-4 w-4 shrink-0 text-slate-400" />
+          <span>{{ item.name }}</span>
         </a>
       </div>
     </td>
@@ -52,7 +53,8 @@
           :aria-label="`Download ${item.name}`"
           :href="`/api/download?path=${encodeURIComponent(fullPath)}`"
         >
-          Download
+          <ArrowDownTrayIcon aria-hidden="true" class="h-3.5 w-3.5" />
+          <span>Download</span>
         </BaseButton>
         <BaseButton
           variant="danger"
@@ -60,7 +62,8 @@
           :aria-label="`Delete ${item.name}`"
           @click="$emit('delete', fullPath)"
         >
-          Delete
+          <TrashIcon aria-hidden="true" class="h-3.5 w-3.5" />
+          <span>Delete</span>
         </BaseButton>
       </div>
     </td>
@@ -70,6 +73,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useDraggable, useDroppable } from '@dnd-kit/vue';
+import {
+  ArrowDownTrayIcon,
+  Bars2Icon,
+  DocumentIcon,
+  FolderIcon,
+  TrashIcon,
+} from '@heroicons/vue/20/solid';
 import BaseButton from './ui/BaseButton.vue';
 import { formatBytes, type FileEntry } from '../api';
 

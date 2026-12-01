@@ -41,9 +41,13 @@
       </template>
       <template #actions>
         <BaseButton size="sm" :loading="remounting" loading-label="Checking..." @click="remountSd">
-          Remount
+          <ArrowPathIcon aria-hidden="true" class="h-3.5 w-3.5" />
+          <span>Remount</span>
         </BaseButton>
-        <BaseButton size="sm" @click="openMkdirModal">+ Folder</BaseButton>
+        <BaseButton size="sm" @click="openMkdirModal">
+          <FolderPlusIcon aria-hidden="true" class="h-3.5 w-3.5" />
+          <span>Folder</span>
+        </BaseButton>
       </template>
 
       <FileDropzone
@@ -207,6 +211,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { Dialog, DialogDescription, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue';
 import { DragDropProvider, DragOverlay } from '@dnd-kit/vue';
+import { ArrowPathIcon, FolderPlusIcon } from '@heroicons/vue/20/solid';
 import AlertBanner from './ui/AlertBanner.vue';
 import BaseButton from './ui/BaseButton.vue';
 import BaseCard from './ui/BaseCard.vue';

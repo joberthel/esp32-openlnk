@@ -14,6 +14,7 @@
       @dragleave.prevent="dragging = false"
       @drop.prevent="onDrop"
     >
+      <ArrowUpTrayIcon aria-hidden="true" class="mx-auto mb-2 h-7 w-7 text-amber-400/80" />
       <p class="text-sm text-slate-200">
         <span class="font-semibold text-amber-400">{{ cta }}</span> or click to select
       </p>
@@ -49,6 +50,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import { ArrowUpTrayIcon } from '@heroicons/vue/24/outline';
 
 defineProps<{
   cta: string;

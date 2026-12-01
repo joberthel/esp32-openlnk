@@ -30,7 +30,7 @@ const props = withDefaults(
 
 const classes = computed(() => {
   const base =
-    'inline-flex items-center justify-center rounded-lg font-semibold transition disabled:opacity-50';
+    'inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition disabled:opacity-50';
   const sz = props.size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-4 py-2 text-sm';
   const v: Record<string, string> = {
     primary: 'bg-amber-500 text-slate-950 hover:bg-amber-400',

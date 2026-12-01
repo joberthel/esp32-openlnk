@@ -1,6 +1,6 @@
 <template>
   <nav aria-label="Breadcrumb">
-    <ol class="flex flex-wrap items-center gap-1.5 font-mono text-sm">
+    <ol class="flex flex-wrap items-center gap-1 font-mono text-sm">
       <li>
         <span
           v-if="segments.length === 0"
@@ -21,7 +21,9 @@
       </li>
 
       <template v-for="(seg, idx) in segments" :key="seg.path">
-        <li aria-hidden="true" class="select-none text-slate-500">/</li>
+        <li aria-hidden="true" class="flex items-center text-slate-500">
+          <ChevronRightIcon class="h-4 w-4" />
+        </li>
         <li>
           <span
             v-if="idx === segments.length - 1"
@@ -46,6 +48,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { ChevronRightIcon } from '@heroicons/vue/20/solid';
 
 const props = defineProps<{
   rootLabel: string;

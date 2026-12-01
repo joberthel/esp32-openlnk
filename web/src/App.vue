@@ -29,17 +29,18 @@
     <!-- Headless UI TabGroup -->
     <TabGroup :selectedIndex="selectedTab" @change="selectedTab = $event">
       <TabList class="mb-4 flex gap-1.5 overflow-x-auto pb-1">
-        <Tab v-for="t in tabs" :key="t" v-slot="{ selected }" as="template">
+        <Tab v-for="t in tabs" :key="t.label" v-slot="{ selected }" as="template">
           <button
             type="button"
             :class="[
-              'whitespace-nowrap rounded-lg border px-3.5 py-2 text-sm font-semibold transition focus:outline-none',
+              'inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-3.5 py-2 text-sm font-semibold transition focus:outline-none',
               selected
                 ? 'border-amber-500 bg-amber-500 text-slate-950'
                 : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200',
             ]"
           >
-            {{ t }}
+            <component :is="t.icon" aria-hidden="true" class="h-4 w-4" />
+            <span>{{ t.label }}</span>
           </button>
         </Tab>
       </TabList>
@@ -84,10 +85,10 @@
       <button
         type="button"
         aria-label="Dismiss notification"
-        class="rounded px-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+        class="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
         @click="toastMsg = ''"
       >
-        &times;
+        <XMarkIcon aria-hidden="true" class="h-4 w-4" />
       </button>
     </div>
   </div>
@@ -96,13 +97,25 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/vue';
+import {
+  ArrowPathRoundedSquareIcon,
+  CommandLineIcon,
+  FolderIcon,
+  WifiIcon,
+  XMarkIcon,
+} from '@heroicons/vue/20/solid';
 import FileManagerTab from './components/FileManagerTab.vue';
 import OpenlnkTab from './components/OpenlnkTab.vue';
 import WifiTab from './components/WifiTab.vue';
 import OtaTab from './components/OtaTab.vue';
 import { apiJson, type AppSettings, type SystemStatus } from './api';
 
-const tabs = ['File Manager', 'OpenLNK & Drive', 'Wi-Fi', 'Firmware & OTA'];
+const tabs = [
+  { label: 'File Manager', icon: FolderIcon },
+  { label: 'OpenLNK & Drive', icon: CommandLineIcon },
+  { label: 'Wi-Fi', icon: WifiIcon },
+  { label: 'Firmware & OTA', icon: ArrowPathRoundedSquareIcon },
+];
 const selectedTab = ref(0);
 const initialTabPicked = ref(false);
 

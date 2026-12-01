@@ -1,0 +1,122 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      republish_tag:
+        description: "Optional existing release tag (e.g. v0.1.0) to rebuild and upload assets for"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release-please:
+    name: Release Please
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.resolve.outputs.should_build }}
+      tag_name: ${{ steps.resolve.outputs.tag_name }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Run release-please
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.republish_tag == '' }}
+        uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - name: Resolve release target
+        id: resolve
+        shell: bash
+        env:
+          REPUBLISH_TAG: ${{ inputs.republish_tag }}
+          RP_CREATED: ${{ steps.release.outputs.release_created }}
+          RP_TAG: ${{ steps.release.outputs.tag_name }}
+          RP_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          if [ -n "$REPUBLISH_TAG" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            echo "tag_name=$REPUBLISH_TAG" >> "$GITHUB_OUTPUT"
+            echo "version=${REPUBLISH_TAG#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_build=${RP_CREATED:-false}" >> "$GITHUB_OUTPUT"
+            echo "tag_name=$RP_TAG" >> "$GITHUB_OUTPUT"
+            echo "version=$RP_VERSION" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-upload:
+    name: Build & Upload ESP32-C3 Firmware
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build Web UI
+        run: |
+          cd web
+          npm ci
+          npm run build
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/.cache
+            ~/.platformio/packages
+            ~/.platformio/platforms
+          key: pio-esp32c3-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            pio-esp32c3-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Build Tagged Release Firmware
+        env:
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          PLATFORMIO_BUILD_FLAGS="-UFW_VERSION -DFW_VERSION=\\\"${TAG_NAME}\\\"" pio run -e esp32c3
+          mkdir -p dist
+          cp .pio/build/esp32c3/firmware.bin dist/esp32-opensvr-esp32c3.bin
+          cp .pio/build/esp32c3/firmware.factory.bin dist/esp32-opensvr-esp32c3-factory.bin
+          (cd dist && sha256sum esp32-opensvr-esp32c3.bin esp32-opensvr-esp32c3-factory.bin > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Upload Release Assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          gh release upload "$TAG_NAME" dist/* --clobber

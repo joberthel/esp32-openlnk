@@ -723,6 +723,12 @@ bool StorageManager::movePath(const String &src_rel, const String &dst_rel, Stri
         err = "Invalid path";
         return false;
     }
+
+    int last_slash = clean_dst.lastIndexOf('/');
+    String dst_parent = (last_slash > 0) ? clean_dst.substring(0, last_slash) : "/";
+    String norm_name = normalizeDosName(clean_dst.substring(last_slash + 1));
+    clean_dst = (dst_parent == "/") ? ("/" + norm_name) : (dst_parent + "/" + norm_name);
+
     if (clean_src == clean_dst) {
         return true;
     }

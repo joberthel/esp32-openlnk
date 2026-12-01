@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto max-w-5xl px-4 py-5">
+  <div class="mx-auto max-w-5xl px-3 py-4 sm:px-4 sm:py-5">
     <!-- Header -->
     <header class="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
       <div>
@@ -10,15 +10,15 @@
       </div>
 
       <div class="flex flex-wrap gap-2" role="region" aria-label="System status">
-        <span class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-3 py-1 text-xs text-slate-200">
+        <span class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-200 sm:px-3 sm:text-xs">
           <span aria-hidden="true" class="h-2 w-2 rounded-full" :class="wifiDotClass" />
           <span>{{ wifiPillText }}</span>
         </span>
-        <span class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-3 py-1 text-xs text-slate-200">
+        <span class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-200 sm:px-3 sm:text-xs">
           <span aria-hidden="true" class="h-2 w-2 rounded-full" :class="dosDotClass" />
           <span>{{ dosPillText }}</span>
         </span>
-        <span class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-3 py-1 text-xs text-slate-200">
+        <span class="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-200 sm:px-3 sm:text-xs">
           <span aria-hidden="true" class="h-2 w-2 rounded-full" :class="sdDotClass" />
           <span>{{ sdPillText }}</span>
         </span>
@@ -79,7 +79,7 @@
       v-if="toastMsg"
       role="status"
       aria-live="polite"
-      class="fixed right-4 bottom-4 z-50 flex max-w-sm items-center gap-3 rounded-xl border border-amber-500/60 bg-slate-900 px-4 py-2.5 text-sm text-slate-100 shadow-2xl"
+      class="fixed inset-x-3 bottom-3 z-50 flex items-center justify-between gap-3 rounded-xl border border-amber-500/60 bg-slate-900 px-4 py-2.5 text-sm text-slate-100 shadow-2xl sm:inset-x-auto sm:right-4 sm:bottom-4 sm:max-w-sm"
     >
       <span>{{ toastMsg }}</span>
       <button

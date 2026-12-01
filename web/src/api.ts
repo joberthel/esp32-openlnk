@@ -150,3 +150,41 @@ export function formatUptime(ms: number): string {
   if (m > 0) return `${m}m ${r}s`;
   return `${r}s`;
 }
+
+/**
+ * Live-normalizes user input to valid DOS 8.3 characters and length limits,
+ * matching the firmware's `normalizeDosName` rules.
+ */
+export function normalizeDosInput(raw: string, allowDot = true): string {
+  const upper = raw.toUpperCase();
+  const isValid = (ch: string): boolean => /^[A-Z0-9_\-$~!#%&()@^]$/.test(ch);
+
+  if (!allowDot) {
+    let base = '';
+    for (const ch of upper) {
+      if (isValid(ch) && base.length < 8) {
+        base += ch;
+      }
+    }
+    return base;
+  }
+
+  let base = '';
+  let ext = '';
+  let seenDot = false;
+  for (const ch of upper) {
+    if (ch === '.') {
+      if (!seenDot && base.length > 0) {
+        seenDot = true;
+      }
+      continue;
+    }
+    if (!isValid(ch)) continue;
+    if (!seenDot) {
+      if (base.length < 8) base += ch;
+    } else if (ext.length < 3) {
+      ext += ch;
+    }
+  }
+  return seenDot ? `${base}.${ext}` : base;
+}

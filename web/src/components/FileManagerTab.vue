@@ -96,8 +96,8 @@
             <thead>
               <tr class="border-b border-slate-800 text-xs uppercase text-slate-400">
                 <th scope="col" class="px-2.5 py-2 font-semibold">Name</th>
-                <th scope="col" class="w-28 px-2.5 py-2 font-semibold">Size</th>
-                <th scope="col" class="w-40 px-2.5 py-2 text-right font-semibold">Actions</th>
+                <th scope="col" class="hidden w-24 px-2.5 py-2 font-semibold sm:table-cell">Size</th>
+                <th scope="col" class="w-32 px-2.5 py-2 text-right font-semibold sm:w-56">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -122,6 +122,7 @@
                 :item="item"
                 :full-path="joinPath(item.name)"
                 @open-dir="openDir"
+                @rename="openRenameModal"
                 @delete="askDelete"
               />
             </tbody>
@@ -141,59 +142,31 @@
       </DragDropProvider>
     </BaseCard>
 
-    <!-- New Folder Modal -->
-    <TransitionRoot :show="mkdirOpen" as="template">
-      <Dialog @close="mkdirOpen = false" class="relative z-50">
-        <TransitionChild
-          as="template"
-          enter="duration-150 ease-out"
-          enter-from="opacity-0"
-          enter-to="opacity-100"
-          leave="duration-100 ease-in"
-          leave-from="opacity-100"
-          leave-to="opacity-0"
-        >
-          <div class="fixed inset-0 bg-black/70 backdrop-blur-xs" aria-hidden="true" />
-        </TransitionChild>
-        <div class="fixed inset-0 flex items-center justify-center p-4">
-          <TransitionChild
-            as="template"
-            enter="duration-150 ease-out"
-            enter-from="opacity-0 scale-95"
-            enter-to="opacity-100 scale-100"
-            leave="duration-100 ease-in"
-            leave-from="opacity-100 scale-100"
-            leave-to="opacity-0 scale-95"
-          >
-            <DialogPanel class="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
-              <DialogTitle class="text-base font-semibold text-slate-100">Create New Folder</DialogTitle>
-              <DialogDescription class="mt-1 text-xs text-slate-400">
-                Name will be normalized to MS-DOS 8.3 format.
-              </DialogDescription>
-              <label for="new-folder-name" class="mt-3 block text-xs font-medium text-slate-400">
-                Folder name
-                <input
-                  id="new-folder-name"
-                  ref="folderInput"
-                  v-model="newFolderName"
-                  type="text"
-                  maxlength="12"
-                  placeholder="GAMES"
-                  class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 uppercase focus:border-amber-500 focus:outline-none"
-                  @keyup.enter="confirmMkdir"
-                />
-              </label>
-              <div class="mt-4 flex justify-end gap-2">
-                <BaseButton size="sm" @click="mkdirOpen = false">Cancel</BaseButton>
-                <BaseButton variant="primary" size="sm" :disabled="!newFolderName.trim()" @click="confirmMkdir">
-                  Create
-                </BaseButton>
-              </div>
-            </DialogPanel>
-          </TransitionChild>
-        </div>
-      </Dialog>
-    </TransitionRoot>
+    <TextInputDialog
+      :open="mkdirOpen"
+      title="Create New Folder"
+      description="Name will be normalized to MS-DOS 8.3 format."
+      label="Folder name"
+      placeholder="GAMES"
+      confirm-label="Create"
+      dos-mode="folder"
+      :maxlength="8"
+      @confirm="confirmMkdir"
+      @cancel="mkdirOpen = false"
+    />
+
+    <TextInputDialog
+      :open="renameOpen"
+      :title="`Rename ${renameTarget?.is_dir ? 'Folder' : 'File'}`"
+      description="Name will be normalized to MS-DOS 8.3 format."
+      label="New name"
+      :initial-value="renameTarget?.name || ''"
+      confirm-label="Rename"
+      :dos-mode="renameTarget?.is_dir ? 'folder' : 'file'"
+      :maxlength="renameTarget?.is_dir ? 8 : 12"
+      @confirm="confirmRename"
+      @cancel="renameOpen = false"
+    />
 
     <ConfirmDialog
       :open="confirmState.open"
@@ -208,8 +181,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
-import { Dialog, DialogDescription, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue';
+import { computed, onMounted, ref } from 'vue';
 import { DragDropProvider, DragOverlay } from '@dnd-kit/vue';
 import { ArrowPathIcon, FolderPlusIcon } from '@heroicons/vue/20/solid';
 import AlertBanner from './ui/AlertBanner.vue';
@@ -217,6 +189,7 @@ import BaseButton from './ui/BaseButton.vue';
 import BaseCard from './ui/BaseCard.vue';
 import BreadcrumbNav from './ui/BreadcrumbNav.vue';
 import FileDropzone from './ui/FileDropzone.vue';
+import TextInputDialog from './ui/TextInputDialog.vue';
 import FileRow from './FileRow.vue';
 import ParentDirRow from './ParentDirRow.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
@@ -236,14 +209,14 @@ const entries = ref<FileEntry[]>([]);
 const loadingFiles = ref(false);
 const filesError = ref('');
 
-const folderInput = ref<HTMLInputElement | null>(null);
 const remounting = ref(false);
 const uploading = ref(false);
 const uploadLabel = ref('');
 const uploadPct = ref(0);
 
 const mkdirOpen = ref(false);
-const newFolderName = ref('');
+const renameOpen = ref(false);
+const renameTarget = ref<FileEntry | null>(null);
 
 const confirmState = ref<{
   open: boolean;
@@ -317,16 +290,11 @@ async function remountSd() {
   }
 }
 
-async function openMkdirModal() {
-  newFolderName.value = '';
+function openMkdirModal() {
   mkdirOpen.value = true;
-  await nextTick();
-  folderInput.value?.focus();
 }
 
-async function confirmMkdir() {
-  const name = newFolderName.value.trim();
-  if (!name) return;
+async function confirmMkdir(name: string) {
   mkdirOpen.value = false;
   try {
     await apiJson('/api/mkdir', {
@@ -338,6 +306,31 @@ async function confirmMkdir() {
     await loadFiles();
   } catch (e) {
     emit('toast', `Error: ${(e as Error).message}`);
+  }
+}
+
+function openRenameModal(item: FileEntry) {
+  renameTarget.value = item;
+  renameOpen.value = true;
+}
+
+async function confirmRename(newName: string) {
+  renameOpen.value = false;
+  const target = renameTarget.value;
+  if (!target || newName === target.name) return;
+  try {
+    await apiJson('/api/move', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: joinPath(target.name),
+        to: joinPath(newName),
+      }),
+    });
+    emit('toast', `Renamed ${target.name}`);
+    await loadFiles();
+  } catch (e) {
+    emit('toast', `Rename failed: ${(e as Error).message}`);
   }
 }
 

@@ -4,7 +4,7 @@
       role="button"
       tabindex="0"
       :aria-label="ariaLabel"
-      class="cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition"
+      class="cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition sm:p-6"
       :class="dragging ? 'border-amber-400 bg-amber-500/10' : 'border-slate-700 bg-slate-950/50 hover:border-slate-600'"
       @click="inputEl?.click()"
       @keydown.enter.prevent="inputEl?.click()"

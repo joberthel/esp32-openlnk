@@ -45,11 +45,11 @@
 #endif
 
 #ifndef OPENSVR_UART_TX_PIN
-#define OPENSVR_UART_TX_PIN 0
+#define OPENSVR_UART_TX_PIN 1
 #endif
 
 #ifndef OPENSVR_UART_RX_PIN
-#define OPENSVR_UART_RX_PIN 1
+#define OPENSVR_UART_RX_PIN 0
 #endif
 
 /* SPI2 (FSPI) -> Mini SD Card Module (3.3V logic) */

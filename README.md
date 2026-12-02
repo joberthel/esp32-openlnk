@@ -26,8 +26,8 @@ Built on [`joberthel/openlnk`](https://github.com/joberthel/openlnk).
 
 | Peripheral | Signal | ESP32-C3 GPIO | Notes |
 | :--- | :--- | :--- | :--- |
-| **MAX3232 (UART1)** | `TX` (`T1IN`) | `GPIO 0` | Swap `0`/`1` if breakout labels `TXD`/`RXD` reversed |
-| **MAX3232 (UART1)** | `RX` (`R1OUT`) | `GPIO 1` | Connect PC side via 3-wire null-modem (`2↔3`, `5↔5`) |
+| **MAX3232 (UART1)** | `TX` (`T1IN`) | `GPIO 1` | Swap `1`/`0` if breakout labels `TXD`/`RXD` reversed |
+| **MAX3232 (UART1)** | `RX` (`R1OUT`) | `GPIO 0` | Connect PC side via 3-wire null-modem (`2↔3`, `5↔5`) |
 | **Mini SD (SPI2)** | `SCK` | `GPIO 4` | |
 | **Mini SD (SPI2)** | `MISO` | `GPIO 5` | |
 | **Mini SD (SPI2)** | `MOSI` | `GPIO 6` | |

@@ -439,8 +439,9 @@ void WebUiServer::handleSdFormat() {
     }
 
     const char *lbl = doc["label"] | settings_->volume_label;
+    uint32_t size_mb = doc["size_mb"] | 0U;
     String err;
-    if (!storage_->formatAsFat16(lbl, err)) {
+    if (!storage_->formatAsFat16(lbl, err, size_mb)) {
         sendJsonError(500, err);
         return;
     }

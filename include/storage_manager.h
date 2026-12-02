@@ -60,7 +60,7 @@ public:
     bool movePath(const String &src_rel, const String &dst_rel, String &err);
     bool createDirectory(const String &rel_path, String &err);
     bool setVolumeLabel(const char *label, String &err);
-    bool formatAsFat16(const char *label, String &err);
+    bool formatAsFat16(const char *label, String &err, uint32_t size_mb = 0);
 
     // Streaming file download (caller must finish with endDownload)
     bool beginDownload(const String &rel_path, FILE **out_fp, uint64_t *out_size, String &err);

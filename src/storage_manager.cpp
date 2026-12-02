@@ -1027,7 +1027,7 @@ bool StorageManager::formatInternalFlashLocked(const char *label, String &err) {
     return true;
 }
 
-bool StorageManager::formatAsFat16(const char *label, String &err) {
+bool StorageManager::formatAsFat16(const char *label, String &err, uint32_t size_mb) {
     if (!lock(10000)) {
         err = "SD card busy";
         return false;
@@ -1056,9 +1056,17 @@ bool StorageManager::formatAsFat16(const char *label, String &err) {
     web_io_active_ = true;
     unmountFatFsLocked();
 
-    // 1. Write a clean MBR with a single FAT16B (0x06) primary partition (<= 2 GiB)
+    // 1. Write a clean MBR with a single FAT16 primary partition (<= 2 GiB)
     uint32_t avail = sd_drive_.raw_sectors - kFat16PartitionStartLba;
-    uint32_t part_sectors = (avail > kFat16MaxPartitionSectors) ? kFat16MaxPartitionSectors : avail;
+    uint32_t max_part_sectors = (avail > kFat16MaxPartitionSectors) ? kFat16MaxPartitionSectors : avail;
+    uint32_t part_sectors = max_part_sectors;
+    if (size_mb > 0U) {
+        uint32_t clamped_mb = (size_mb < 16U) ? 16U : ((size_mb > 2046U) ? 2046U : size_mb);
+        uint32_t req_sectors = clamped_mb * 2048UL;
+        if (req_sectors < part_sectors) {
+            part_sectors = req_sectors;
+        }
+    }
 
     uint8_t mbr[512];
     memset(mbr, 0, sizeof(mbr));
@@ -1068,7 +1076,7 @@ bool StorageManager::formatAsFat16(const char *label, String &err) {
     pe[1] = 0xFE;  // CHS start (LBA-based)
     pe[2] = 0xFF;
     pe[3] = 0xFF;
-    pe[4] = 0x06;  // FAT16B (> 32 MB, <= 2 GB)
+    pe[4] = (part_sectors <= 65535UL) ? 0x04U : 0x06U;  // FAT16 (<= 32 MB) or FAT16B (> 32 MB, <= 2 GB)
     pe[5] = 0xFE;  // CHS end
     pe[6] = 0xFF;
     pe[7] = 0xFF;
@@ -1119,12 +1127,18 @@ bool StorageManager::formatAsFat16(const char *label, String &err) {
     g_sd_part_sectors = part_sectors;
     ff_diskio_register(pdrv_, &kSdPartDiskio);
 
+    // Use largest valid FAT16 cluster size (>= 4200 clusters) to keep the FAT small for fast DOS DIR
+    uint32_t au_size = 32768U;
+    while (au_size > 512U && (part_sectors / (au_size / 512U)) < 4200U) {
+        au_size /= 2U;
+    }
+
     MKFS_PARM opt = {};
     opt.fmt = FM_FAT | FM_SFD;  // Format the partition window directly without touching LBA 0 MBR
     opt.n_fat = 2;
     opt.align = 0;
     opt.n_root = 512;
-    opt.au_size = (part_sectors > 2097152UL) ? 32768U : 0U;  // 32 KB clusters for >1 GiB FAT16
+    opt.au_size = au_size;
 
     FRESULT res = f_mkfs(drv_str_, &opt, work, 4096);
 
@@ -1178,8 +1192,9 @@ bool StorageManager::formatAsFat16(const char *label, String &err) {
     }
 
     web_io_active_ = false;
-    Serial.printf("[storage] Formatted FAT16 partition (%lu sectors, label='%s')\n",
+    Serial.printf("[storage] Formatted FAT16 partition (%lu sectors, au=%lu B, label='%s')\n",
                   static_cast<unsigned long>(part_sectors),
+                  static_cast<unsigned long>(au_size),
                   clean_lbl);
     unlock();
     return true;

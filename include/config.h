@@ -70,7 +70,7 @@
 #endif
 
 #ifndef OPENSVR_SD_MAX_FREQ_KHZ
-#define OPENSVR_SD_MAX_FREQ_KHZ 16000
+#define OPENSVR_SD_MAX_FREQ_KHZ 8000
 #endif
 
 /* Onboard Status LED on ESP32-C3 Super Mini (GPIO 8, active-low) */

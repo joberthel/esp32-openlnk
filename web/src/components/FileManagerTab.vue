@@ -14,8 +14,8 @@
       SD card detected ({{ formatBytes(status.sd.card_bytes) }}), but
       <strong>not MS-DOS FAT16 (&le; 2 GB)</strong>.
       <template #action>
-        <BaseButton variant="primary" size="sm" @click="askFormat">
-          Format as FAT16 (2 GB)
+        <BaseButton variant="primary" size="sm" @click="formatOpen = true">
+          Format as FAT16
         </BaseButton>
       </template>
     </AlertBanner>
@@ -168,6 +168,14 @@
       @cancel="renameOpen = false"
     />
 
+    <FormatStorageDialog
+      :open="formatOpen"
+      :is-flash="status?.sd.backend === 'flash'"
+      :card-bytes="status?.sd.card_bytes"
+      @confirm="runFormat"
+      @cancel="formatOpen = false"
+    />
+
     <ConfirmDialog
       :open="confirmState.open"
       :title="confirmState.title"
@@ -193,6 +201,7 @@ import TextInputDialog from './ui/TextInputDialog.vue';
 import FileRow from './FileRow.vue';
 import ParentDirRow from './ParentDirRow.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
+import FormatStorageDialog from './FormatStorageDialog.vue';
 import { apiJson, formatBytes, uploadWithProgress, type FileEntry, type SystemStatus } from '../api';
 
 const props = defineProps<{
@@ -217,6 +226,7 @@ const uploadPct = ref(0);
 const mkdirOpen = ref(false);
 const renameOpen = ref(false);
 const renameTarget = ref<FileEntry | null>(null);
+const formatOpen = ref(false);
 
 const confirmState = ref<{
   open: boolean;
@@ -353,26 +363,26 @@ function askDelete(path: string) {
   };
 }
 
-function askFormat() {
-  confirmState.value = {
-    open: true,
-    title: 'Format Storage',
-    message:
-      'WARNING: All data on the active drive will be erased and formatted for MS-DOS.\n\nContinue?',
-    confirmLabel: 'Format Now',
-    action: async () => {
-      emit('toast', 'Formatting storage...');
-      await apiJson('/api/sd/format', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirm: true, label: props.status?.sd.label || 'OPENSVR' }),
-      });
-      emit('toast', 'Storage formatted successfully');
-      curPath.value = '/';
-      emit('refresh');
-      await loadFiles();
-    },
-  };
+async function runFormat(sizeMb: number) {
+  formatOpen.value = false;
+  emit('toast', 'Formatting storage...');
+  try {
+    await apiJson('/api/sd/format', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        confirm: true,
+        label: props.status?.sd.label || 'OPENSVR',
+        size_mb: sizeMb,
+      }),
+    });
+    emit('toast', 'Storage formatted successfully');
+    curPath.value = '/';
+    emit('refresh');
+    await loadFiles();
+  } catch (e) {
+    emit('toast', `Error: ${(e as Error).message}`);
+  }
 }
 
 async function runConfirmAction() {

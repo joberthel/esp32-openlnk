@@ -89,7 +89,7 @@
           Save &amp; Apply
         </BaseButton>
         <BaseButton variant="danger" @click="formatConfirmOpen = true">
-          {{ status?.sd.backend === 'flash' ? 'Format Internal Flash (FAT12)' : 'Format SD as FAT16 (2 GB)' }}
+          {{ status?.sd.backend === 'flash' ? 'Format Internal Flash (FAT12)' : 'Format SD as FAT16' }}
         </BaseButton>
       </div>
     </BaseCard>
@@ -113,12 +113,10 @@
       </div>
     </BaseCard>
 
-    <ConfirmDialog
+    <FormatStorageDialog
       :open="formatConfirmOpen"
-      title="Format Active Drive"
-      message="WARNING: All files on the active drive will be permanently erased.\n\nContinue?"
-      confirm-label="Format Now"
-      :danger="true"
+      :is-flash="status?.sd.backend === 'flash'"
+      :card-bytes="status?.sd.card_bytes"
       @confirm="runFormat"
       @cancel="formatConfirmOpen = false"
     />
@@ -131,7 +129,7 @@ import BaseButton from './ui/BaseButton.vue';
 import BaseCard from './ui/BaseCard.vue';
 import StatCard from './ui/StatCard.vue';
 import ToggleSwitch from './ui/ToggleSwitch.vue';
-import ConfirmDialog from './ConfirmDialog.vue';
+import FormatStorageDialog from './FormatStorageDialog.vue';
 import { apiJson, formatUptime, type AppSettings, type SystemStatus } from '../api';
 
 const props = defineProps<{
@@ -201,14 +199,18 @@ async function save() {
   }
 }
 
-async function runFormat() {
+async function runFormat(sizeMb: number) {
   formatConfirmOpen.value = false;
   emit('toast', 'Formatting drive...');
   try {
     await apiJson('/api/sd/format', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirm: true, label: form.volume_label || 'OPENSVR' }),
+      body: JSON.stringify({
+        confirm: true,
+        label: form.volume_label || 'OPENSVR',
+        size_mb: sizeMb,
+      }),
     });
     emit('toast', 'Drive formatted successfully');
     emit('refresh');

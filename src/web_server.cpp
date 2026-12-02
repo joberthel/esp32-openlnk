@@ -66,6 +66,8 @@ void WebUiServer::begin(
     server_.on("/api/reboot", HTTP_POST, [this]() { handleReboot(); });
 
     server_.onNotFound([this]() { handleNotFound(); });
+    const char *header_keys[] = {"If-None-Match"};
+    server_.collectHeaders(header_keys, 1);
     server_.begin();
     Serial.println("[web] HTTP server listening on port 80");
 }
@@ -113,14 +115,45 @@ void WebUiServer::handleRoot() {
     if (!requireAuth()) {
         return;
     }
+    String etag = String("\"opensvr-") + FW_VERSION + "-" +
+                  String(static_cast<unsigned long>(WEB_UI_HTML_GZ_LEN)) + "\"";
+    if (server_.header("If-None-Match") == etag) {
+        server_.sendHeader("ETag", etag);
+        server_.sendHeader("Cache-Control", "no-cache");
+        server_.send(304, "text/plain", "");
+        return;
+    }
+
+    server_.setContentLength(WEB_UI_HTML_GZ_LEN);
     server_.sendHeader("Content-Encoding", "gzip");
+    server_.sendHeader("ETag", etag);
     server_.sendHeader("Cache-Control", "no-cache");
-    server_.send_P(
-        200,
-        "text/html; charset=utf-8",
-        reinterpret_cast<const char *>(WEB_UI_HTML_GZ),
-        WEB_UI_HTML_GZ_LEN
-    );
+    server_.send(200, "text/html; charset=utf-8", "");
+
+    WiFiClient client = server_.client();
+    client.setNoDelay(true);
+    size_t offset = 0;
+    uint32_t last_progress = millis();
+    while (offset < WEB_UI_HTML_GZ_LEN && client.connected()) {
+        size_t chunk = WEB_UI_HTML_GZ_LEN - offset;
+        if (chunk > 1436U) {
+            chunk = 1436U;
+        }
+        size_t written = client.write(WEB_UI_HTML_GZ + offset, chunk);
+        if (written > 0U) {
+            offset += written;
+            last_progress = millis();
+        } else {
+            if ((millis() - last_progress) > 5000UL) {
+                Serial.printf("[web] UI stream timeout at %u/%u bytes\n",
+                              static_cast<unsigned>(offset),
+                              static_cast<unsigned>(WEB_UI_HTML_GZ_LEN));
+                break;
+            }
+            delay(5);
+        }
+        delay(1);
+    }
 }
 
 void WebUiServer::handleCaptiveApi() {

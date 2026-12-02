@@ -122,10 +122,10 @@
 #define WIFI_CONNECT_TIMEOUT_MS 15000UL
 #endif
 
-/* ESP32-C3 Super Mini ceramic antenna RF fix: default 8.5 dBm avoids
- * 4-way handshake timeouts and SoftAP association failures. */
+/* ESP32-C3 Super Mini ceramic antenna RF fix: 11 dBm balances range
+ * without overdriving the onboard antenna (avoids auth/handshake timeouts). */
 #ifndef OPENSVR_WIFI_TX_POWER
-#define OPENSVR_WIFI_TX_POWER WIFI_POWER_8_5dBm
+#define OPENSVR_WIFI_TX_POWER WIFI_POWER_11dBm
 #endif
 
 /* =========================================================================

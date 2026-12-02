@@ -30,6 +30,80 @@ constexpr uint32_t kFlashSectorSize = 512UL;
 uint8_t g_flash_erase_buf[kFlashEraseSize];
 StorageManager *g_flash_diskio_owner = nullptr;
 
+sdmmc_card_t *g_sd_part_card = nullptr;
+uint32_t g_sd_part_start_lba = 0;
+uint32_t g_sd_part_sectors = 0;
+
+DSTATUS sdPartDiskInit(BYTE pdrv) {
+    (void)pdrv;
+    return (g_sd_part_card != nullptr) ? 0 : STA_NOINIT;
+}
+
+DSTATUS sdPartDiskStatus(BYTE pdrv) {
+    (void)pdrv;
+    return (g_sd_part_card != nullptr) ? 0 : STA_NOINIT;
+}
+
+DRESULT sdPartDiskRead(BYTE pdrv, BYTE *buff, DWORD sector, UINT count) {
+    (void)pdrv;
+    if (g_sd_part_card == nullptr || buff == nullptr) {
+        return RES_PARERR;
+    }
+    if (count == 0) {
+        return RES_OK;
+    }
+    if (sector > g_sd_part_sectors || count > (g_sd_part_sectors - sector)) {
+        return RES_PARERR;
+    }
+    return (sdmmc_read_sectors(g_sd_part_card, buff, g_sd_part_start_lba + sector, count) == ESP_OK)
+               ? RES_OK
+               : RES_ERROR;
+}
+
+DRESULT sdPartDiskWrite(BYTE pdrv, const BYTE *buff, DWORD sector, UINT count) {
+    (void)pdrv;
+    if (g_sd_part_card == nullptr || buff == nullptr) {
+        return RES_PARERR;
+    }
+    if (count == 0) {
+        return RES_OK;
+    }
+    if (sector > g_sd_part_sectors || count > (g_sd_part_sectors - sector)) {
+        return RES_PARERR;
+    }
+    return (sdmmc_write_sectors(g_sd_part_card, buff, g_sd_part_start_lba + sector, count) == ESP_OK)
+               ? RES_OK
+               : RES_ERROR;
+}
+
+DRESULT sdPartDiskIoctl(BYTE pdrv, BYTE cmd, void *buff) {
+    (void)pdrv;
+    if (g_sd_part_card == nullptr) {
+        return RES_NOTRDY;
+    }
+    switch (cmd) {
+        case CTRL_SYNC:
+            return RES_OK;
+        case GET_SECTOR_SIZE:
+            if (buff != nullptr) {
+                *static_cast<WORD *>(buff) = kFlashSectorSize;
+            }
+            return RES_OK;
+        case GET_BLOCK_SIZE:
+            if (buff != nullptr) {
+                *static_cast<DWORD *>(buff) = 1;
+            }
+            return RES_OK;
+        case GET_SECTOR_COUNT:
+            if (buff != nullptr) {
+                *static_cast<DWORD *>(buff) = g_sd_part_sectors;
+            }
+            return RES_OK;
+        default:
+            return RES_PARERR;
+    }
+}
+
 DSTATUS flashDiskInit(BYTE pdrv) {
     (void)pdrv;
     return (g_flash_diskio_owner != nullptr && StorageManager::flashIsPresent(g_flash_diskio_owner))
@@ -1017,7 +1091,7 @@ bool StorageManager::formatAsFat16(const char *label, String &err) {
         sdmmc_write_sectors(sd_drive_.card, zero, kFat16PartitionStartLba + i, 1);
     }
 
-    // 2. Format partition with FatFs as FAT16 (FM_FAT)
+    // 2. Format partition with FatFs as FAT16 inside the <=2 GiB partition window
     if (!vfs_registered_ && !initFatFsBridgeLocked()) {
         web_io_active_ = false;
         err = "Failed to initialize FatFs bridge";
@@ -1033,21 +1107,51 @@ bool StorageManager::formatAsFat16(const char *label, String &err) {
         return false;
     }
 
+    static const ff_diskio_impl_t kSdPartDiskio = {
+        sdPartDiskInit,
+        sdPartDiskStatus,
+        sdPartDiskRead,
+        sdPartDiskWrite,
+        sdPartDiskIoctl,
+    };
+    g_sd_part_card = sd_drive_.card;
+    g_sd_part_start_lba = kFat16PartitionStartLba;
+    g_sd_part_sectors = part_sectors;
+    ff_diskio_register(pdrv_, &kSdPartDiskio);
+
     MKFS_PARM opt = {};
-    opt.fmt = FM_FAT;       // Strictly FAT12/FAT16 (MS-DOS compatible!)
+    opt.fmt = FM_FAT | FM_SFD;  // Format the partition window directly without touching LBA 0 MBR
     opt.n_fat = 2;
     opt.align = 0;
     opt.n_root = 512;
-    opt.au_size = 32768;    // 32 KB clusters for up to 2 GiB FAT16
+    opt.au_size = (part_sectors > 2097152UL) ? 32768U : 0U;  // 32 KB clusters for >1 GiB FAT16
 
     FRESULT res = f_mkfs(drv_str_, &opt, work, 4096);
+
+    // Always restore normal SDMMC diskio driver on pdrv_ before returning
+    ff_diskio_register_sdmmc(pdrv_, sd_drive_.card);
+    g_sd_part_card = nullptr;
+    g_sd_part_start_lba = 0;
+    g_sd_part_sectors = 0;
     free(work);
 
     if (res != FR_OK) {
+        Serial.printf("[storage] f_mkfs failed: FR=%d\n", static_cast<int>(res));
         web_io_active_ = false;
         err = String("f_mkfs failed (FR=") + String(static_cast<int>(res)) + ")";
         unlock();
         return false;
+    }
+
+    // FM_SFD writes BPB_HiddSec = 0; patch it to the partition start LBA for MS-DOS compatibility
+    uint8_t vbr[512];
+    if (sdmmc_read_sectors(sd_drive_.card, vbr, kFat16PartitionStartLba, 1) == ESP_OK) {
+        writeU32Le(&vbr[28], kFat16PartitionStartLba);
+        if (sdmmc_write_sectors(sd_drive_.card, vbr, kFat16PartitionStartLba, 1) != ESP_OK) {
+            Serial.println("[storage] WARN: Failed to write patched BPB_HiddSec in VBR");
+        }
+    } else {
+        Serial.println("[storage] WARN: Failed to read VBR to patch BPB_HiddSec");
     }
 
     // 3. Re-parse partition & VBR in OpenLNK SD HAL

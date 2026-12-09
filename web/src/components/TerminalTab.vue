@@ -569,12 +569,12 @@ async function onBaudChange() {
 }
 
 watch(
-  () => props.status?.opensvr.terminal_mode,
+  () => props.status?.openlnk.terminal_mode,
   (active) => {
     if (active && !connected.value) {
       connected.value = true;
-      if (props.status?.opensvr.current_baud) {
-        baud.value = props.status.opensvr.current_baud;
+      if (props.status?.openlnk.current_baud) {
+        baud.value = props.status.openlnk.current_baud;
       }
       startPolling();
     } else if (active === false && connected.value) {
@@ -585,9 +585,9 @@ watch(
 );
 
 onMounted(() => {
-  if (props.status?.opensvr.terminal_mode) {
+  if (props.status?.openlnk.terminal_mode) {
     connected.value = true;
-    baud.value = props.status.opensvr.current_baud || 9600;
+    baud.value = props.status.openlnk.current_baud || 9600;
     startPolling();
   }
 });

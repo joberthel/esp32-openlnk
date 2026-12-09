@@ -19,7 +19,7 @@
   ],
   "packages": {
     ".": {
-      "package-name": "esp32-opensvr",
+      "package-name": "esp32-openlnk",
       "changelog-path": "CHANGELOG.md"
     }
   }

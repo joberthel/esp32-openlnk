@@ -7,12 +7,12 @@
 #include <openlnk_esp32.h>
 #include <vector>
 
-struct OpenSvrEvent {
+struct OpenLnkEvent {
     uint32_t uptime_ms;
     String text;
 };
 
-struct OpenSvrStatus {
+struct OpenLnkStatus {
     bool running = false;
     bool paused = false;
     bool terminal_mode = false;
@@ -29,7 +29,7 @@ struct OpenSvrStatus {
     uint32_t terminal_tx_bytes = 0;
 };
 
-class OpenSvrService {
+class OpenLnkService {
 public:
     bool begin(StorageManager &storage, const AppSettings &settings);
     bool applySettings(const AppSettings &settings);
@@ -44,8 +44,8 @@ public:
     size_t terminalRead(uint8_t *buf, size_t max_len);
     size_t terminalWrite(const uint8_t *buf, size_t len);
 
-    OpenSvrStatus getStatus() const;
-    std::vector<OpenSvrEvent> getRecentEvents() const;
+    OpenLnkStatus getStatus() const;
+    std::vector<OpenLnkEvent> getRecentEvents() const;
     bool hadRecentActivity(uint32_t within_ms = 400) const;
 
 private:
@@ -70,7 +70,7 @@ private:
     mutable SemaphoreHandle_t log_mutex_ = nullptr;
 
     static constexpr size_t kMaxEvents = 24;
-    OpenSvrEvent events_[kMaxEvents];
+    OpenLnkEvent events_[kMaxEvents];
     size_t event_head_ = 0;
     size_t event_count_ = 0;
     volatile uint32_t last_activity_ms_ = 0;

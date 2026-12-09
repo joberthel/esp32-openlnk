@@ -6,7 +6,7 @@
       <strong class="font-mono">http://{{ status.wifi.hostname }}.local</strong>
     </AlertBanner>
     <AlertBanner v-else tone="warn" class="mb-4">
-      Setup AP active: <strong>{{ status?.wifi.ssid || 'ESP32 OpenSVR' }}</strong> (IP
+      Setup AP active: <strong>{{ status?.wifi.ssid || 'ESP32 OpenLNK' }}</strong> (IP
       <strong class="font-mono">{{ status?.wifi.ip || '192.168.4.1' }}</strong>). Configure your home Wi-Fi below.
     </AlertBanner>
 
@@ -51,7 +51,7 @@
           v-model="form.hostname"
           type="text"
           maxlength="32"
-          placeholder="opensvr"
+          placeholder="openlnk"
           class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
         />
       </label>
@@ -90,7 +90,7 @@
     <ConfirmDialog
       :open="clearConfirmOpen"
       title="Clear Wi-Fi Credentials"
-      message="Clear saved Wi-Fi credentials and switch to the open 'ESP32 OpenSVR' AP?"
+      message="Clear saved Wi-Fi credentials and switch to the open 'ESP32 OpenLNK' AP?"
       confirm-label="Clear & Switch"
       :danger="true"
       @confirm="clearWifi"
@@ -120,7 +120,7 @@ const emit = defineEmits<{
 const form = reactive({
   wifi_ssid: '',
   wifi_pass: '',
-  hostname: 'opensvr',
+  hostname: 'openlnk',
 });
 
 const networks = ref<WifiNetwork[]>([]);
@@ -135,7 +135,7 @@ watch(
     if (!s) return;
     form.wifi_ssid = s.wifi_ssid || '';
     form.wifi_pass = '';
-    form.hostname = s.hostname || 'opensvr';
+    form.hostname = s.hostname || 'openlnk';
   },
   { immediate: true },
 );

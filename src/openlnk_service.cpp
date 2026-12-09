@@ -1,4 +1,4 @@
-#include "opensvr_service.h"
+#include "openlnk_service.h"
 #include "config.h"
 
 #include <string.h>
@@ -16,7 +16,7 @@ uint32_t baudIdxToRate(uint8_t idx) {
 }
 }  // namespace
 
-bool OpenSvrService::begin(StorageManager &storage, const AppSettings &settings) {
+bool OpenLnkService::begin(StorageManager &storage, const AppSettings &settings) {
     storage_ = &storage;
     active_settings_ = settings;
 
@@ -27,13 +27,13 @@ bool OpenSvrService::begin(StorageManager &storage, const AppSettings &settings)
     olnk_esp32_uart_cfg_t ucfg;
     olnk_esp32_uart_cfg_default(
         &ucfg,
-        OPENSVR_UART_PORT,
-        OPENSVR_UART_TX_PIN,
-        OPENSVR_UART_RX_PIN
+        OPENLNK_UART_PORT,
+        OPENLNK_UART_TX_PIN,
+        OPENLNK_UART_RX_PIN
     );
 
     if (olnk_esp32_uart_init(&g_uart, &ucfg, nullptr, &transport_) != OLNK_OK) {
-        Serial.println("[opensvr] ERROR: UART1 init failed!");
+        Serial.println("[openlnk] ERROR: UART1 init failed!");
         return false;
     }
     uart_initialized_ = true;
@@ -41,7 +41,7 @@ bool OpenSvrService::begin(StorageManager &storage, const AppSettings &settings)
     return startServerLocked(settings);
 }
 
-bool OpenSvrService::startServerLocked(const AppSettings &settings) {
+bool OpenLnkService::startServerLocked(const AppSettings &settings) {
     if (!uart_initialized_ || storage_ == nullptr) {
         return false;
     }
@@ -60,19 +60,19 @@ bool OpenSvrService::startServerLocked(const AppSettings &settings) {
             transport_,
             storage_->openlnkStorageOps(),
             &scfg) != OLNK_OK) {
-        Serial.println("[opensvr] ERROR: Server init failed!");
+        Serial.println("[openlnk] ERROR: Server init failed!");
         return false;
     }
 
     // 6 KiB stack gives generous headroom for SDSPI + mutex + event logging
-    if (olnk_esp32_server_start_task(&g_server, "opensvr", 6144U, 5U, -1) != OLNK_OK) {
-        Serial.println("[opensvr] ERROR: Failed to start FreeRTOS server task!");
+    if (olnk_esp32_server_start_task(&g_server, "openlnk", 6144U, 5U, -1) != OLNK_OK) {
+        Serial.println("[openlnk] ERROR: Failed to start FreeRTOS server task!");
         return false;
     }
 
     active_settings_ = settings;
     paused_ = false;
-    Serial.printf("[opensvr] Server task running (max_baud=%lu, echo=%d, idle=%lu ms, ro=%d, drive=%c:)\n",
+    Serial.printf("[openlnk] Server task running (max_baud=%lu, echo=%d, idle=%lu ms, ro=%d, drive=%c:)\n",
                   static_cast<unsigned long>(settings.max_baud),
                   settings.echo_pacing ? 1 : 0,
                   static_cast<unsigned long>(settings.idle_disconnect_ms),
@@ -82,7 +82,7 @@ bool OpenSvrService::startServerLocked(const AppSettings &settings) {
     return true;
 }
 
-void OpenSvrService::stopServerLocked() {
+void OpenLnkService::stopServerLocked() {
     if (g_server.running || g_server.task_handle != nullptr) {
         olnk_esp32_server_stop(&g_server, 1500U);
     }
@@ -91,7 +91,7 @@ void OpenSvrService::stopServerLocked() {
     }
 }
 
-bool OpenSvrService::isValidBaud(uint32_t baud) {
+bool OpenLnkService::isValidBaud(uint32_t baud) {
     static const uint32_t kRates[8] = {
         1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200
     };
@@ -103,7 +103,7 @@ bool OpenSvrService::isValidBaud(uint32_t baud) {
     return false;
 }
 
-bool OpenSvrService::applySettings(const AppSettings &settings) {
+bool OpenLnkService::applySettings(const AppSettings &settings) {
     if (!uart_initialized_ || storage_ == nullptr) {
         return false;
     }
@@ -114,7 +114,7 @@ bool OpenSvrService::applySettings(const AppSettings &settings) {
     return startServerLocked(settings);
 }
 
-void OpenSvrService::pauseForOta() {
+void OpenLnkService::pauseForOta() {
     if (paused_) {
         return;
     }
@@ -127,14 +127,14 @@ void OpenSvrService::pauseForOta() {
     pushEvent("OTA_PAUSE", 0, 0);
 }
 
-void OpenSvrService::resumeAfterOta() {
+void OpenLnkService::resumeAfterOta() {
     if (!paused_) {
         return;
     }
     startServerLocked(active_settings_);
 }
 
-bool OpenSvrService::enterTerminalMode(uint32_t baud) {
+bool OpenLnkService::enterTerminalMode(uint32_t baud) {
     if (!uart_initialized_ || paused_ || !isValidBaud(baud)) {
         return false;
     }
@@ -148,7 +148,7 @@ bool OpenSvrService::enterTerminalMode(uint32_t baud) {
     return setTerminalBaud(baud);
 }
 
-bool OpenSvrService::exitTerminalMode() {
+bool OpenLnkService::exitTerminalMode() {
     if (!terminal_mode_) {
         return true;
     }
@@ -163,7 +163,7 @@ bool OpenSvrService::exitTerminalMode() {
     return true;
 }
 
-bool OpenSvrService::setTerminalBaud(uint32_t baud) {
+bool OpenLnkService::setTerminalBaud(uint32_t baud) {
     if (!uart_initialized_ || !terminal_mode_ || paused_ || !isValidBaud(baud)) {
         return false;
     }
@@ -180,7 +180,7 @@ bool OpenSvrService::setTerminalBaud(uint32_t baud) {
     return true;
 }
 
-size_t OpenSvrService::terminalRead(uint8_t *buf, size_t max_len) {
+size_t OpenLnkService::terminalRead(uint8_t *buf, size_t max_len) {
     if (!uart_initialized_ || !terminal_mode_ || paused_ || buf == nullptr || max_len == 0) {
         return 0;
     }
@@ -206,7 +206,7 @@ size_t OpenSvrService::terminalRead(uint8_t *buf, size_t max_len) {
     return static_cast<size_t>(n);
 }
 
-size_t OpenSvrService::terminalWrite(const uint8_t *buf, size_t len) {
+size_t OpenLnkService::terminalWrite(const uint8_t *buf, size_t len) {
     if (!uart_initialized_ || !terminal_mode_ || paused_ || buf == nullptr || len == 0) {
         return 0;
     }
@@ -222,13 +222,13 @@ size_t OpenSvrService::terminalWrite(const uint8_t *buf, size_t len) {
     return static_cast<size_t>(n);
 }
 
-void OpenSvrService::onOpenlnkEvent(
+void OpenLnkService::onOpenlnkEvent(
     const char *event_name,
     uint32_t arg1,
     uint32_t arg2,
     void *user_data
 ) {
-    auto *self = static_cast<OpenSvrService *>(user_data);
+    auto *self = static_cast<OpenLnkService *>(user_data);
     if (self == nullptr || event_name == nullptr) {
         return;
     }
@@ -240,14 +240,14 @@ void OpenSvrService::onOpenlnkEvent(
         return;
     }
 
-    Serial.printf("[opensvr] %s (%lu, %lu)\n",
+    Serial.printf("[openlnk] %s (%lu, %lu)\n",
                   event_name,
                   static_cast<unsigned long>(arg1),
                   static_cast<unsigned long>(arg2));
     self->pushEvent(event_name, arg1, arg2);
 }
 
-void OpenSvrService::pushEvent(const char *event_name, uint32_t arg1, uint32_t arg2) {
+void OpenLnkService::pushEvent(const char *event_name, uint32_t arg1, uint32_t arg2) {
     if (log_mutex_ == nullptr || xSemaphoreTake(log_mutex_, pdMS_TO_TICKS(50)) != pdTRUE) {
         return;
     }
@@ -279,8 +279,8 @@ void OpenSvrService::pushEvent(const char *event_name, uint32_t arg1, uint32_t a
     xSemaphoreGive(log_mutex_);
 }
 
-OpenSvrStatus OpenSvrService::getStatus() const {
-    OpenSvrStatus st;
+OpenLnkStatus OpenLnkService::getStatus() const {
+    OpenLnkStatus st;
     st.running = g_server.running;
     st.paused = paused_;
     st.terminal_mode = terminal_mode_;
@@ -302,8 +302,8 @@ OpenSvrStatus OpenSvrService::getStatus() const {
     return st;
 }
 
-std::vector<OpenSvrEvent> OpenSvrService::getRecentEvents() const {
-    std::vector<OpenSvrEvent> out;
+std::vector<OpenLnkEvent> OpenLnkService::getRecentEvents() const {
+    std::vector<OpenLnkEvent> out;
     if (log_mutex_ == nullptr || xSemaphoreTake(log_mutex_, pdMS_TO_TICKS(100)) != pdTRUE) {
         return out;
     }
@@ -319,7 +319,7 @@ std::vector<OpenSvrEvent> OpenSvrService::getRecentEvents() const {
     return out;
 }
 
-bool OpenSvrService::hadRecentActivity(uint32_t within_ms) const {
+bool OpenLnkService::hadRecentActivity(uint32_t within_ms) const {
     uint32_t last = last_activity_ms_;
     return last != 0 && (millis() - last) <= within_ms;
 }

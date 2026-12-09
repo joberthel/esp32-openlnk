@@ -5,15 +5,15 @@
         <StatCard label="DOS Link" :value="linkLabel" />
         <StatCard
           label="Baud Rate"
-          :value="`${status?.opensvr.current_baud || 9600} / ${status?.opensvr.max_baud || 115200}`"
+          :value="`${status?.openlnk.current_baud || 9600} / ${status?.openlnk.max_baud || 115200}`"
         />
         <StatCard
           label="Frames RX / TX"
-          :value="`${status?.opensvr.frames_rx_ok || 0} / ${status?.opensvr.frames_tx_ok || 0}`"
+          :value="`${status?.openlnk.frames_rx_ok || 0} / ${status?.openlnk.frames_tx_ok || 0}`"
         />
         <StatCard
           label="Keepalives / Err"
-          :value="`${status?.opensvr.keepalives_ok || 0} / ${status?.opensvr.frames_rx_err || 0}`"
+          :value="`${status?.openlnk.keepalives_ok || 0} / ${status?.openlnk.frames_rx_err || 0}`"
         />
       </div>
     </BaseCard>
@@ -65,7 +65,7 @@
             v-model="form.volume_label"
             type="text"
             maxlength="11"
-            placeholder="OPENSVR"
+            placeholder="OPENLNK"
             class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 uppercase focus:border-amber-500 focus:outline-none"
           />
         </label>
@@ -151,7 +151,7 @@ const form = reactive({
   max_baud: 115200,
   idle_disconnect_ms: 3000,
   drive_letter: 'C',
-  volume_label: 'OPENSVR',
+  volume_label: 'OPENLNK',
   echo_pacing: true,
   read_only: false,
 });
@@ -171,14 +171,14 @@ watch(
 );
 
 const linkLabel = computed(() => {
-  if (props.status?.opensvr.paused) return 'Paused (OTA)';
-  if (props.status?.opensvr.terminal_mode) return 'Terminal Mode';
-  const ls = props.status?.opensvr.link_state ?? 0;
+  if (props.status?.openlnk.paused) return 'Paused (OTA)';
+  if (props.status?.openlnk.terminal_mode) return 'Terminal Mode';
+  const ls = props.status?.openlnk.link_state ?? 0;
   return ['Waiting for DOS', 'Syncing...', 'Connected'][ls] || 'Unknown';
 });
 
 const eventsReversed = computed(() => {
-  return [...(props.status?.opensvr.events || [])].reverse();
+  return [...(props.status?.openlnk.events || [])].reverse();
 });
 
 async function save() {
@@ -209,7 +209,7 @@ async function runFormat(sizeMb: number) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         confirm: true,
-        label: form.volume_label || 'OPENSVR',
+        label: form.volume_label || 'OPENLNK',
         size_mb: sizeMb,
       }),
     });

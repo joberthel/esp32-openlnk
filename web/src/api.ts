@@ -27,7 +27,7 @@ export interface SystemStatus {
     filesystem: string;
     drive_letter: string;
   };
-  opensvr: {
+  openlnk: {
     running: boolean;
     paused: boolean;
     terminal_mode: boolean;

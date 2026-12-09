@@ -373,7 +373,7 @@ async function runFormat(sizeMb: number) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         confirm: true,
-        label: props.status?.sd.label || 'OPENSVR',
+        label: props.status?.sd.label || 'OPENLNK',
         size_mb: sizeMb,
       }),
     });

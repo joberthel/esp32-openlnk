@@ -52,8 +52,8 @@ void onWifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
 void WifiManager::begin(AppSettings &settings) {
     settings_ = &settings;
 
-#if OPENSVR_RESET_BTN_PIN >= 0
-    pinMode(OPENSVR_RESET_BTN_PIN, INPUT_PULLUP);
+#if OPENLNK_RESET_BTN_PIN >= 0
+    pinMode(OPENLNK_RESET_BTN_PIN, INPUT_PULLUP);
 #endif
 
     if (!g_events_registered) {
@@ -99,7 +99,7 @@ bool WifiManager::tryConnectSta(const AppSettings &settings) {
     WiFi.begin(settings.wifi_ssid, settings.wifi_pass);
 
     // Must be called AFTER WiFi.begin() once STA has started
-    WiFi.setTxPower(OPENSVR_WIFI_TX_POWER);
+    WiFi.setTxPower(OPENLNK_WIFI_TX_POWER);
     WiFi.setSleep(false);
     Serial.printf("[wifi] TX power set to %d (quarter-dBm)\n",
                   static_cast<int>(WiFi.getTxPower()));
@@ -174,7 +174,7 @@ void WifiManager::startApMode(const AppSettings &settings) {
     }
 
     if (ok) {
-        WiFi.setTxPower(OPENSVR_WIFI_TX_POWER);
+        WiFi.setTxPower(OPENLNK_WIFI_TX_POWER);
         WiFi.setSleep(false);
         Serial.printf("[wifi] AP TX power set to %d (quarter-dBm)\n",
                       static_cast<int>(WiFi.getTxPower()));
@@ -229,8 +229,8 @@ void WifiManager::scheduleReconnect(uint32_t delay_ms) {
 }
 
 void WifiManager::pollResetButton() {
-#if OPENSVR_RESET_BTN_PIN >= 0
-    if (digitalRead(OPENSVR_RESET_BTN_PIN) == LOW) {
+#if OPENLNK_RESET_BTN_PIN >= 0
+    if (digitalRead(OPENLNK_RESET_BTN_PIN) == LOW) {
         if (reset_btn_pressed_ms_ == 0) {
             reset_btn_pressed_ms_ = millis();
         } else if ((millis() - reset_btn_pressed_ms_) >= kResetHoldMs) {

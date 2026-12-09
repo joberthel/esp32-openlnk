@@ -109,9 +109,9 @@ jobs:
         run: |
           PLATFORMIO_BUILD_FLAGS="-UFW_VERSION -DFW_VERSION=\\\"${TAG_NAME}\\\"" pio run -e esp32c3
           mkdir -p dist
-          cp .pio/build/esp32c3/firmware.bin dist/esp32-opensvr-esp32c3.bin
-          cp .pio/build/esp32c3/firmware.factory.bin dist/esp32-opensvr-esp32c3-factory.bin
-          (cd dist && sha256sum esp32-opensvr-esp32c3.bin esp32-opensvr-esp32c3-factory.bin > SHA256SUMS.txt)
+          cp .pio/build/esp32c3/firmware.bin dist/esp32-openlnk-esp32c3.bin
+          cp .pio/build/esp32c3/firmware.factory.bin dist/esp32-openlnk-esp32c3-factory.bin
+          (cd dist && sha256sum esp32-openlnk-esp32c3.bin esp32-openlnk-esp32c3-factory.bin > SHA256SUMS.txt)
           ls -lh dist/
 
       - name: Upload Release Assets

@@ -16,7 +16,7 @@
           v-model="form.github_repo"
           type="text"
           maxlength="64"
-          placeholder="joberthel/esp32-opensvr"
+          placeholder="joberthel/esp32-openlnk"
           class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
         />
       </label>
@@ -87,7 +87,7 @@
     <ConfirmDialog
       :open="rebootConfirmOpen"
       title="Reboot ESP32"
-      message="Reboot ESP32 OpenSVR now?"
+      message="Reboot ESP32 OpenLNK now?"
       confirm-label="Reboot"
       :danger="true"
       @confirm="rebootDevice"
@@ -128,7 +128,7 @@ const emit = defineEmits<{
 
 const form = reactive({
   auto_update: false,
-  github_repo: 'joberthel/esp32-opensvr',
+  github_repo: 'joberthel/esp32-openlnk',
 });
 
 const checkMsg = ref('');
@@ -152,7 +152,7 @@ watch(
   (s) => {
     if (!s) return;
     form.auto_update = s.auto_update;
-    form.github_repo = s.github_repo || 'joberthel/esp32-opensvr';
+    form.github_repo = s.github_repo || 'joberthel/esp32-openlnk';
   },
   { immediate: true },
 );

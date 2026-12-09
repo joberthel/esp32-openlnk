@@ -8,7 +8,7 @@ The Web UI is built with **Vue 3**, **Tailwind CSS v4**, **Headless UI**, and **
 cd web
 npm install
 
-# Local dev server with /api proxy to http://opensvr.local:
+# Local dev server with /api proxy to http://openlnk.local:
 npm run dev
 
 # Production single-file build + gzip C header generation:
@@ -61,4 +61,4 @@ In [platformio.ini](../platformio.ini), `lib_deps` currently points to `symlink:
 ## CI & Automated Releases (`release-please`)
 
 - **CI ([.github/workflows/ci.yml](../.github/workflows/ci.yml)):** Builds `web/` and compiles `esp32c3` on every push/PR to `main`.
-- **Releases ([.github/workflows/release.yml](../.github/workflows/release.yml)):** Uses `release-please` with Conventional Commits (`feat:`, `fix:`). Merging the generated Release PR creates the `vX.Y.Z` tag and uploads `esp32-opensvr-esp32c3.bin`, `esp32-opensvr-esp32c3-factory.bin`, and `SHA256SUMS.txt`.
+- **Releases ([.github/workflows/release.yml](../.github/workflows/release.yml)):** Uses `release-please` with Conventional Commits (`feat:`, `fix:`). Merging the generated Release PR creates the `vX.Y.Z` tag and uploads `esp32-openlnk-esp32c3.bin`, `esp32-openlnk-esp32c3-factory.bin`, and `SHA256SUMS.txt`.

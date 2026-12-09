@@ -3,7 +3,7 @@
     <!-- Header -->
     <header class="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
       <div>
-        <h1 class="text-lg font-bold tracking-tight text-slate-100">ESP32 OpenSVR</h1>
+        <h1 class="text-lg font-bold tracking-tight text-slate-100">ESP32 OpenLNK</h1>
         <p class="font-mono text-xs text-slate-400">
           {{ status ? `v${status.fw_version} · ${status.wifi.hostname}.local (${status.wifi.ip})` : 'Loading status...' }}
         </p>
@@ -156,7 +156,7 @@ const wifiPillText = computed(() => {
 });
 
 const dosDotClass = computed(() => {
-  const o = status.value?.opensvr;
+  const o = status.value?.openlnk;
   if (o?.terminal_mode) return 'bg-sky-400 shadow-[0_0_8px_#38bdf8]';
   const ls = o?.link_state ?? 0;
   if (ls === 2) return 'bg-emerald-400 shadow-[0_0_8px_#34d399]';
@@ -165,7 +165,7 @@ const dosDotClass = computed(() => {
 });
 
 const dosPillText = computed(() => {
-  const o = status.value?.opensvr;
+  const o = status.value?.openlnk;
   if (!o) return 'DOS Link';
   if (o.terminal_mode) return `Terminal @ ${o.current_baud} bps`;
   if (o.link_state === 2) return `DOS @ ${o.current_baud} bps`;

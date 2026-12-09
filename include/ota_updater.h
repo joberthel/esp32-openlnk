@@ -1,7 +1,7 @@
 #pragma once
 
 #include "app_settings.h"
-#include "opensvr_service.h"
+#include "openlnk_service.h"
 #include "wifi_manager.h"
 
 #include <Arduino.h>
@@ -20,7 +20,7 @@ struct ReleaseCheckResult {
 
 class OtaUpdater {
 public:
-    void begin(AppSettings &settings, WifiManager &wifi, OpenSvrService &opensvr);
+    void begin(AppSettings &settings, WifiManager &wifi, OpenLnkService &openlnk);
     void loop();
 
     // Trigger an automatic check & install (only executes if auto_update == true & STA connected)
@@ -45,7 +45,7 @@ private:
 
     AppSettings *settings_ = nullptr;
     WifiManager *wifi_ = nullptr;
-    OpenSvrService *opensvr_ = nullptr;
+    OpenLnkService *openlnk_ = nullptr;
 
     bool arduino_ota_started_ = false;
     bool updating_ = false;

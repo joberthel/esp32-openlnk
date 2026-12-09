@@ -11,10 +11,10 @@ namespace {
 constexpr uint32_t kBootAutoCheckDelayMs = 15000UL;
 }  // namespace
 
-void OtaUpdater::begin(AppSettings &settings, WifiManager &wifi, OpenSvrService &opensvr) {
+void OtaUpdater::begin(AppSettings &settings, WifiManager &wifi, OpenLnkService &openlnk) {
     settings_ = &settings;
     wifi_ = &wifi;
-    opensvr_ = &opensvr;
+    openlnk_ = &openlnk;
 
     last_check_.current_version = FW_VERSION;
 
@@ -43,8 +43,8 @@ void OtaUpdater::startArduinoOta() {
         Serial.println("[ota] PlatformIO ArduinoOTA started — disabling auto_update");
         updating_ = true;
         disableAutoUpdateForManualFlash();
-        if (opensvr_ != nullptr) {
-            opensvr_->pauseForOta();
+        if (openlnk_ != nullptr) {
+            openlnk_->pauseForOta();
         }
     });
 
@@ -67,8 +67,8 @@ void OtaUpdater::startArduinoOta() {
                       static_cast<unsigned>(error),
                       Update.errorString());
         updating_ = false;
-        if (opensvr_ != nullptr) {
-            opensvr_->resumeAfterOta();
+        if (openlnk_ != nullptr) {
+            openlnk_->resumeAfterOta();
         }
     });
 
@@ -176,7 +176,7 @@ bool OtaUpdater::checkGithubRelease(ReleaseCheckResult &out) {
     HTTPClient http;
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     http.setTimeout(15000);
-    http.setUserAgent(String("esp32-opensvr/") + FW_VERSION);
+    http.setUserAgent(String("esp32-openlnk/") + FW_VERSION);
 
     if (!http.begin(client, api_url)) {
         out.error = "HTTPS connection to GitHub failed";
@@ -261,8 +261,8 @@ bool OtaUpdater::installGithubRelease(const String &asset_url, String &err) {
     }
 
     updating_ = true;
-    if (opensvr_ != nullptr) {
-        opensvr_->pauseForOta();
+    if (openlnk_ != nullptr) {
+        openlnk_->pauseForOta();
     }
 
     WiFiClientSecure client;
@@ -272,14 +272,14 @@ bool OtaUpdater::installGithubRelease(const String &asset_url, String &err) {
     HTTPClient http;
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     http.setTimeout(25000);
-    http.setUserAgent(String("esp32-opensvr/") + FW_VERSION);
+    http.setUserAgent(String("esp32-openlnk/") + FW_VERSION);
 
     Serial.printf("[ota] Downloading firmware: %s\n", asset_url.c_str());
     if (!http.begin(client, asset_url)) {
         err = "Failed to start HTTPS download";
         updating_ = false;
-        if (opensvr_ != nullptr) {
-            opensvr_->resumeAfterOta();
+        if (openlnk_ != nullptr) {
+            openlnk_->resumeAfterOta();
         }
         return false;
     }
@@ -289,8 +289,8 @@ bool OtaUpdater::installGithubRelease(const String &asset_url, String &err) {
         err = String("Download failed: HTTP ") + String(code);
         http.end();
         updating_ = false;
-        if (opensvr_ != nullptr) {
-            opensvr_->resumeAfterOta();
+        if (openlnk_ != nullptr) {
+            openlnk_->resumeAfterOta();
         }
         return false;
     }
@@ -302,8 +302,8 @@ bool OtaUpdater::installGithubRelease(const String &asset_url, String &err) {
         err = String("Update.begin failed: ") + Update.errorString();
         http.end();
         updating_ = false;
-        if (opensvr_ != nullptr) {
-            opensvr_->resumeAfterOta();
+        if (openlnk_ != nullptr) {
+            openlnk_->resumeAfterOta();
         }
         return false;
     }
@@ -316,8 +316,8 @@ bool OtaUpdater::installGithubRelease(const String &asset_url, String &err) {
         Update.abort();
         err = String("Incomplete download (") + String(written) + "/" + String(content_len) + " B)";
         updating_ = false;
-        if (opensvr_ != nullptr) {
-            opensvr_->resumeAfterOta();
+        if (openlnk_ != nullptr) {
+            openlnk_->resumeAfterOta();
         }
         return false;
     }
@@ -325,8 +325,8 @@ bool OtaUpdater::installGithubRelease(const String &asset_url, String &err) {
     if (!Update.end(true)) {
         err = String("Update.end failed: ") + Update.errorString();
         updating_ = false;
-        if (opensvr_ != nullptr) {
-            opensvr_->resumeAfterOta();
+        if (openlnk_ != nullptr) {
+            openlnk_->resumeAfterOta();
         }
         return false;
     }
@@ -344,16 +344,16 @@ bool OtaUpdater::beginWebUpload(size_t total_size, String &err) {
 
     updating_ = true;
     disableAutoUpdateForManualFlash();
-    if (opensvr_ != nullptr) {
-        opensvr_->pauseForOta();
+    if (openlnk_ != nullptr) {
+        openlnk_->pauseForOta();
     }
 
     size_t sz = (total_size > 0) ? total_size : UPDATE_SIZE_UNKNOWN;
     if (!Update.begin(sz, U_FLASH)) {
         err = String("Update.begin failed: ") + Update.errorString();
         updating_ = false;
-        if (opensvr_ != nullptr) {
-            opensvr_->resumeAfterOta();
+        if (openlnk_ != nullptr) {
+            openlnk_->resumeAfterOta();
         }
         return false;
     }
@@ -385,8 +385,8 @@ bool OtaUpdater::endWebUpload(bool abort_upload, String &err) {
     if (abort_upload) {
         Update.abort();
         updating_ = false;
-        if (opensvr_ != nullptr) {
-            opensvr_->resumeAfterOta();
+        if (openlnk_ != nullptr) {
+            openlnk_->resumeAfterOta();
         }
         err = "Upload aborted";
         return false;
@@ -395,8 +395,8 @@ bool OtaUpdater::endWebUpload(bool abort_upload, String &err) {
     if (!Update.end(true)) {
         err = String("Update.end failed: ") + Update.errorString();
         updating_ = false;
-        if (opensvr_ != nullptr) {
-            opensvr_->resumeAfterOta();
+        if (openlnk_ != nullptr) {
+            openlnk_->resumeAfterOta();
         }
         return false;
     }

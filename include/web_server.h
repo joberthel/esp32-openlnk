@@ -1,7 +1,7 @@
 #pragma once
 
 #include "app_settings.h"
-#include "opensvr_service.h"
+#include "openlnk_service.h"
 #include "ota_updater.h"
 #include "storage_manager.h"
 #include "wifi_manager.h"
@@ -15,7 +15,7 @@ public:
         AppSettings &settings,
         WifiManager &wifi,
         StorageManager &storage,
-        OpenSvrService &opensvr,
+        OpenLnkService &openlnk,
         OtaUpdater &ota
     );
     void loop();
@@ -57,7 +57,7 @@ private:
     AppSettings *settings_ = nullptr;
     WifiManager *wifi_ = nullptr;
     StorageManager *storage_ = nullptr;
-    OpenSvrService *opensvr_ = nullptr;
+    OpenLnkService *openlnk_ = nullptr;
     OtaUpdater *ota_ = nullptr;
 
     // Upload state

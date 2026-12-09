@@ -7,7 +7,7 @@
 #include <string.h>
 
 namespace {
-constexpr const char *kNvsNamespace = "opensvr";
+constexpr const char *kNvsNamespace = "openlnk";
 }
 
 namespace SettingsStore {

@@ -51,5 +51,5 @@ jobs:
       - name: Upload Firmware Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: esp32-opensvr-esp32c3-dev
+          name: esp32-openlnk-esp32c3-dev
           path: .pio/build/esp32c3/firmware.bin

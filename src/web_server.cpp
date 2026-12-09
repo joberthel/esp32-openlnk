@@ -11,13 +11,13 @@ void WebUiServer::begin(
     AppSettings &settings,
     WifiManager &wifi,
     StorageManager &storage,
-    OpenSvrService &opensvr,
+    OpenLnkService &openlnk,
     OtaUpdater &ota
 ) {
     settings_ = &settings;
     wifi_ = &wifi;
     storage_ = &storage;
-    opensvr_ = &opensvr;
+    openlnk_ = &openlnk;
     ota_ = &ota;
 
     server_.on("/", HTTP_GET, [this]() { handleRoot(); });
@@ -91,7 +91,7 @@ bool WebUiServer::requireAuth() {
         return true;
     }
     if (!server_.authenticate(WEB_AUTH_USER, WEB_AUTH_PASSWORD)) {
-        server_.requestAuthentication(BASIC_AUTH, "ESP32 OpenSVR");
+        server_.requestAuthentication(BASIC_AUTH, "ESP32 OpenLNK");
         return false;
     }
     return true;
@@ -121,7 +121,7 @@ void WebUiServer::handleRoot() {
     if (!requireAuth()) {
         return;
     }
-    String etag = String("\"opensvr-") + FW_VERSION + "-" +
+    String etag = String("\"openlnk-") + FW_VERSION + "-" +
                   String(static_cast<unsigned long>(WEB_UI_HTML_GZ_LEN)) + "\"";
     if (server_.header("If-None-Match") == etag) {
         server_.sendHeader("ETag", etag);
@@ -198,8 +198,8 @@ void WebUiServer::handleStatus() {
     }
 
     StorageStats sd = storage_->getStats();
-    OpenSvrStatus srv = opensvr_->getStatus();
-    auto events = opensvr_->getRecentEvents();
+    OpenLnkStatus srv = openlnk_->getStatus();
+    auto events = openlnk_->getRecentEvents();
 
     JsonDocument doc;
     doc["fw_version"] = FW_VERSION;
@@ -231,7 +231,7 @@ void WebUiServer::handleStatus() {
     char drv_buf[2] = {sd.drive_letter, '\0'};
     s["drive_letter"] = drv_buf;
 
-    JsonObject o = doc["opensvr"].to<JsonObject>();
+    JsonObject o = doc["openlnk"].to<JsonObject>();
     o["running"] = srv.running;
     o["paused"] = srv.paused;
     o["terminal_mode"] = srv.terminal_mode;
@@ -633,7 +633,7 @@ void WebUiServer::handlePostSettings() {
     }
 
     if (dos_changed) {
-        opensvr_->applySettings(*settings_);
+        openlnk_->applySettings(*settings_);
     }
 
     if (auto_update_enabled_now) {
@@ -774,7 +774,7 @@ void WebUiServer::handleTerminalStart() {
         }
     }
 
-    if (!opensvr_->enterTerminalMode(baud)) {
+    if (!openlnk_->enterTerminalMode(baud)) {
         sendJsonError(409, "Unable to enter terminal mode (invalid baud or OTA in progress)");
         return;
     }
@@ -782,7 +782,7 @@ void WebUiServer::handleTerminalStart() {
     JsonDocument res;
     res["ok"] = true;
     res["active"] = true;
-    res["baud"] = opensvr_->terminalBaud();
+    res["baud"] = openlnk_->terminalBaud();
     String out;
     serializeJson(res, out);
     server_.send(200, "application/json", out);
@@ -792,7 +792,7 @@ void WebUiServer::handleTerminalStop() {
     if (!requireAuth()) {
         return;
     }
-    opensvr_->exitTerminalMode();
+    openlnk_->exitTerminalMode();
     server_.send(200, "application/json", "{\"ok\":true,\"active\":false}");
 }
 
@@ -806,13 +806,13 @@ void WebUiServer::handleTerminalBaud() {
         return;
     }
     uint32_t baud = doc["baud"] | 0UL;
-    if (!opensvr_->setTerminalBaud(baud)) {
+    if (!openlnk_->setTerminalBaud(baud)) {
         sendJsonError(400, "Invalid baud rate or terminal mode inactive");
         return;
     }
     JsonDocument res;
     res["ok"] = true;
-    res["baud"] = opensvr_->terminalBaud();
+    res["baud"] = openlnk_->terminalBaud();
     String out;
     serializeJson(res, out);
     server_.send(200, "application/json", out);
@@ -824,10 +824,10 @@ void WebUiServer::handleTerminalRead() {
     }
     server_.sendHeader("Cache-Control", "no-store");
 
-    OpenSvrStatus srv = opensvr_->getStatus();
+    OpenLnkStatus srv = openlnk_->getStatus();
     JsonDocument res;
     res["active"] = srv.terminal_mode;
-    res["baud"] = srv.terminal_mode ? opensvr_->terminalBaud() : 0;
+    res["baud"] = srv.terminal_mode ? openlnk_->terminalBaud() : 0;
     res["rx_bytes"] = srv.terminal_rx_bytes;
     res["tx_bytes"] = srv.terminal_tx_bytes;
 
@@ -840,7 +840,7 @@ void WebUiServer::handleTerminalRead() {
     }
 
     uint8_t rx_buf[1024];
-    size_t got = opensvr_->terminalRead(rx_buf, sizeof(rx_buf));
+    size_t got = openlnk_->terminalRead(rx_buf, sizeof(rx_buf));
     if (got > 0) {
         unsigned char b64_buf[1400];
         size_t b64_len = 0;
@@ -863,7 +863,7 @@ void WebUiServer::handleTerminalWrite() {
     if (!requireAuth()) {
         return;
     }
-    if (!opensvr_->isTerminalMode()) {
+    if (!openlnk_->isTerminalMode()) {
         sendJsonError(409, "Terminal mode is not active");
         return;
     }
@@ -888,14 +888,14 @@ void WebUiServer::handleTerminalWrite() {
                 return;
             }
             if (raw_len > 0) {
-                written = opensvr_->terminalWrite(raw, raw_len);
+                written = openlnk_->terminalWrite(raw, raw_len);
             }
         }
     } else if (doc["text"].is<const char *>()) {
         const char *txt = doc["text"] | "";
         size_t txt_len = strlen(txt);
         if (txt_len > 0) {
-            written = opensvr_->terminalWrite(reinterpret_cast<const uint8_t *>(txt), txt_len);
+            written = openlnk_->terminalWrite(reinterpret_cast<const uint8_t *>(txt), txt_len);
         }
     } else {
         sendJsonError(400, "Missing data or text field");

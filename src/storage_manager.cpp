@@ -344,12 +344,12 @@ bool StorageManager::reinitCard(char drive_letter, bool read_only) {
     olnk_esp32_sd_opts_t sd_opts;
     olnk_esp32_sdspi_cfg_default(
         &spi_cfg,
-        OPENSVR_SD_MOSI_PIN,
-        OPENSVR_SD_MISO_PIN,
-        OPENSVR_SD_SCK_PIN,
-        OPENSVR_SD_CS_PIN
+        OPENLNK_SD_MOSI_PIN,
+        OPENLNK_SD_MISO_PIN,
+        OPENLNK_SD_SCK_PIN,
+        OPENLNK_SD_CS_PIN
     );
-    spi_cfg.max_freq_khz = OPENSVR_SD_MAX_FREQ_KHZ;
+    spi_cfg.max_freq_khz = OPENLNK_SD_MAX_FREQ_KHZ;
 
     olnk_esp32_sd_opts_default(&sd_opts);
     sd_opts.write_protected = read_only_;

@@ -19,7 +19,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://opensvr.local',
+        target: 'http://openlnk.local',
         changeOrigin: true,
       },
     },

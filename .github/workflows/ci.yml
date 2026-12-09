@@ -45,6 +45,9 @@ jobs:
       - name: Install PlatformIO
         run: pip install --upgrade platformio
 
+      - name: Checkout openlnk library
+        run: git clone --depth 1 https://github.com/joberthel/openlnk.git ../openlnk
+
       - name: Build ESP32-C3 Firmware
         run: pio run -e esp32c3
 

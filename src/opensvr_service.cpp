@@ -91,10 +91,23 @@ void OpenSvrService::stopServerLocked() {
     }
 }
 
+bool OpenSvrService::isValidBaud(uint32_t baud) {
+    static const uint32_t kRates[8] = {
+        1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200
+    };
+    for (uint32_t r : kRates) {
+        if (r == baud) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool OpenSvrService::applySettings(const AppSettings &settings) {
     if (!uart_initialized_ || storage_ == nullptr) {
         return false;
     }
+    terminal_mode_ = false;
     stopServerLocked();
     storage_->setReadOnly(settings.read_only);
     storage_->setDriveLetter(settings.drive_letter);
@@ -106,6 +119,10 @@ void OpenSvrService::pauseForOta() {
         return;
     }
     paused_ = true;
+    if (terminal_mode_) {
+        terminal_mode_ = false;
+        pushEvent("TERM_STOP", 0, 0);
+    }
     stopServerLocked();
     pushEvent("OTA_PAUSE", 0, 0);
 }
@@ -115,6 +132,94 @@ void OpenSvrService::resumeAfterOta() {
         return;
     }
     startServerLocked(active_settings_);
+}
+
+bool OpenSvrService::enterTerminalMode(uint32_t baud) {
+    if (!uart_initialized_ || paused_ || !isValidBaud(baud)) {
+        return false;
+    }
+    if (!terminal_mode_) {
+        stopServerLocked();
+        terminal_mode_ = true;
+        terminal_rx_bytes_ = 0;
+        terminal_tx_bytes_ = 0;
+        pushEvent("TERM_START", baud, 0);
+    }
+    return setTerminalBaud(baud);
+}
+
+bool OpenSvrService::exitTerminalMode() {
+    if (!terminal_mode_) {
+        return true;
+    }
+    terminal_mode_ = false;
+    if (uart_initialized_) {
+        olnk_esp32_uart_flush_rx(&g_uart);
+    }
+    pushEvent("TERM_STOP", 0, 0);
+    if (!paused_) {
+        return startServerLocked(active_settings_);
+    }
+    return true;
+}
+
+bool OpenSvrService::setTerminalBaud(uint32_t baud) {
+    if (!uart_initialized_ || !terminal_mode_ || paused_ || !isValidBaud(baud)) {
+        return false;
+    }
+    if (g_uart.ops.wait_tx_done != nullptr) {
+        g_uart.ops.wait_tx_done(g_uart.uart_port, 50U, g_uart.ops.ctx);
+    }
+    if (g_uart.ops.set_baudrate == nullptr ||
+        g_uart.ops.set_baudrate(g_uart.uart_port, baud, g_uart.ops.ctx) != 0) {
+        return false;
+    }
+    g_uart.current_baud = baud;
+    terminal_baud_ = baud;
+    olnk_esp32_uart_flush_rx(&g_uart);
+    return true;
+}
+
+size_t OpenSvrService::terminalRead(uint8_t *buf, size_t max_len) {
+    if (!uart_initialized_ || !terminal_mode_ || paused_ || buf == nullptr || max_len == 0) {
+        return 0;
+    }
+    size_t to_read = max_len;
+    if (g_uart.ops.rx_buffered_len != nullptr) {
+        size_t avail = 0;
+        if (g_uart.ops.rx_buffered_len(g_uart.uart_port, &avail, g_uart.ops.ctx) != 0 || avail == 0) {
+            return 0;
+        }
+        if (avail < to_read) {
+            to_read = avail;
+        }
+    }
+    if (g_uart.ops.read_bytes == nullptr) {
+        return 0;
+    }
+    int n = g_uart.ops.read_bytes(g_uart.uart_port, buf, to_read, 0U, g_uart.ops.ctx);
+    if (n <= 0) {
+        return 0;
+    }
+    last_activity_ms_ = millis();
+    terminal_rx_bytes_ += static_cast<uint32_t>(n);
+    return static_cast<size_t>(n);
+}
+
+size_t OpenSvrService::terminalWrite(const uint8_t *buf, size_t len) {
+    if (!uart_initialized_ || !terminal_mode_ || paused_ || buf == nullptr || len == 0) {
+        return 0;
+    }
+    if (g_uart.ops.write_bytes == nullptr) {
+        return 0;
+    }
+    int n = g_uart.ops.write_bytes(g_uart.uart_port, buf, len, g_uart.ops.ctx);
+    if (n <= 0) {
+        return 0;
+    }
+    last_activity_ms_ = millis();
+    terminal_tx_bytes_ += static_cast<uint32_t>(n);
+    return static_cast<size_t>(n);
 }
 
 void OpenSvrService::onOpenlnkEvent(
@@ -153,6 +258,10 @@ void OpenSvrService::pushEvent(const char *event_name, uint32_t arg1, uint32_t a
     } else if (strcmp(event_name, "SERVER_START") == 0) {
         snprintf(buf, sizeof(buf), "Server ready (max %lu bps, %c:)",
                  static_cast<unsigned long>(arg1), static_cast<char>(arg2));
+    } else if (strcmp(event_name, "TERM_START") == 0) {
+        snprintf(buf, sizeof(buf), "Terminal mode (%lu bps)", static_cast<unsigned long>(arg1));
+    } else if (strcmp(event_name, "TERM_STOP") == 0) {
+        snprintf(buf, sizeof(buf), "Terminal mode stopped");
     } else if (arg1 == 0 && arg2 == 0) {
         snprintf(buf, sizeof(buf), "%s", event_name);
     } else {
@@ -174,10 +283,13 @@ OpenSvrStatus OpenSvrService::getStatus() const {
     OpenSvrStatus st;
     st.running = g_server.running;
     st.paused = paused_;
+    st.terminal_mode = terminal_mode_;
     st.link_state = g_server.server.link.link_state;
-    st.current_baud = (g_uart.current_baud > 0)
-                          ? g_uart.current_baud
-                          : baudIdxToRate(g_server.server.link.current_baud_idx);
+    st.current_baud = terminal_mode_
+                          ? terminal_baud_
+                          : ((g_uart.current_baud > 0)
+                                 ? g_uart.current_baud
+                                 : baudIdxToRate(g_server.server.link.current_baud_idx));
     st.max_baud = active_settings_.max_baud;
     st.frames_rx_ok = g_server.server.link.frames_rx_ok;
     st.frames_rx_err = g_server.server.link.frames_rx_err;
@@ -185,6 +297,8 @@ OpenSvrStatus OpenSvrService::getStatus() const {
     st.keepalives_ok = g_server.server.link.keepalives_ok;
     st.baud_switches = g_server.server.link.baud_switches;
     st.last_activity_ms = last_activity_ms_;
+    st.terminal_rx_bytes = terminal_rx_bytes_;
+    st.terminal_tx_bytes = terminal_tx_bytes_;
     return st;
 }
 

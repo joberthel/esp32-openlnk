@@ -46,6 +46,11 @@ private:
     void handleOtaGithub();
     void handleOtaUploadDone();
     void handleOtaUploadChunk();
+    void handleTerminalStart();
+    void handleTerminalStop();
+    void handleTerminalBaud();
+    void handleTerminalRead();
+    void handleTerminalWrite();
     void handleReboot();
 
     WebServer server_{80};

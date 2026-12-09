@@ -58,6 +58,9 @@
             @reload-settings="loadSettings"
           />
         </TabPanel>
+        <TabPanel :unmount="false">
+          <TerminalTab :status="status" @toast="showToast" @refresh="refreshStatus" />
+        </TabPanel>
         <TabPanel>
           <WifiTab :status="status" :settings="settings" @toast="showToast" />
         </TabPanel>
@@ -100,12 +103,14 @@ import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/vue';
 import {
   ArrowPathRoundedSquareIcon,
   CommandLineIcon,
+  ComputerDesktopIcon,
   FolderIcon,
   WifiIcon,
   XMarkIcon,
 } from '@heroicons/vue/20/solid';
 import FileManagerTab from './components/FileManagerTab.vue';
 import OpenlnkTab from './components/OpenlnkTab.vue';
+import TerminalTab from './components/TerminalTab.vue';
 import WifiTab from './components/WifiTab.vue';
 import OtaTab from './components/OtaTab.vue';
 import { apiJson, type AppSettings, type SystemStatus } from './api';
@@ -113,6 +118,7 @@ import { apiJson, type AppSettings, type SystemStatus } from './api';
 const tabs = [
   { label: 'File Manager', icon: FolderIcon },
   { label: 'OpenLNK & Drive', icon: CommandLineIcon },
+  { label: 'Remote Terminal', icon: ComputerDesktopIcon },
   { label: 'Wi-Fi', icon: WifiIcon },
   { label: 'Firmware & OTA', icon: ArrowPathRoundedSquareIcon },
 ];
@@ -150,7 +156,9 @@ const wifiPillText = computed(() => {
 });
 
 const dosDotClass = computed(() => {
-  const ls = status.value?.opensvr.link_state ?? 0;
+  const o = status.value?.opensvr;
+  if (o?.terminal_mode) return 'bg-sky-400 shadow-[0_0_8px_#38bdf8]';
+  const ls = o?.link_state ?? 0;
   if (ls === 2) return 'bg-emerald-400 shadow-[0_0_8px_#34d399]';
   if (ls === 1) return 'bg-amber-400';
   return 'bg-slate-500';
@@ -159,6 +167,7 @@ const dosDotClass = computed(() => {
 const dosPillText = computed(() => {
   const o = status.value?.opensvr;
   if (!o) return 'DOS Link';
+  if (o.terminal_mode) return `Terminal @ ${o.current_baud} bps`;
   if (o.link_state === 2) return `DOS @ ${o.current_baud} bps`;
   return o.link_state === 1 ? 'Syncing...' : 'Waiting for DOS';
 });
@@ -188,7 +197,8 @@ async function refreshStatus() {
     if (!initialTabPicked.value) {
       initialTabPicked.value = true;
       if (st.wifi.mode === 'ap') {
-        selectedTab.value = 2; // Wi-Fi tab
+        const wifiIdx = tabs.findIndex((t) => t.label === 'Wi-Fi');
+        if (wifiIdx >= 0) selectedTab.value = wifiIdx;
       }
     }
   } catch {

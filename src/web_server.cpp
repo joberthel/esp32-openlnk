@@ -5,6 +5,7 @@
 #include <ArduinoJson.h>
 #include <WiFi.h>
 #include <algorithm>
+#include <mbedtls/base64.h>
 
 void WebUiServer::begin(
     AppSettings &settings,
@@ -63,6 +64,11 @@ void WebUiServer::begin(
         [this]() { handleOtaUploadDone(); },
         [this]() { handleOtaUploadChunk(); }
     );
+    server_.on("/api/terminal/start", HTTP_POST, [this]() { handleTerminalStart(); });
+    server_.on("/api/terminal/stop", HTTP_POST, [this]() { handleTerminalStop(); });
+    server_.on("/api/terminal/baud", HTTP_POST, [this]() { handleTerminalBaud(); });
+    server_.on("/api/terminal/read", HTTP_GET, [this]() { handleTerminalRead(); });
+    server_.on("/api/terminal/write", HTTP_POST, [this]() { handleTerminalWrite(); });
     server_.on("/api/reboot", HTTP_POST, [this]() { handleReboot(); });
 
     server_.onNotFound([this]() { handleNotFound(); });
@@ -228,6 +234,7 @@ void WebUiServer::handleStatus() {
     JsonObject o = doc["opensvr"].to<JsonObject>();
     o["running"] = srv.running;
     o["paused"] = srv.paused;
+    o["terminal_mode"] = srv.terminal_mode;
     o["link_state"] = srv.link_state;
     o["current_baud"] = srv.current_baud;
     o["max_baud"] = srv.max_baud;
@@ -236,6 +243,8 @@ void WebUiServer::handleStatus() {
     o["frames_tx_ok"] = srv.frames_tx_ok;
     o["keepalives_ok"] = srv.keepalives_ok;
     o["baud_switches"] = srv.baud_switches;
+    o["terminal_rx_bytes"] = srv.terminal_rx_bytes;
+    o["terminal_tx_bytes"] = srv.terminal_tx_bytes;
 
     JsonArray ev_arr = o["events"].to<JsonArray>();
     for (const auto &ev : events) {
@@ -750,6 +759,155 @@ void WebUiServer::handleOtaUploadDone() {
         return;
     }
     server_.send(200, "application/json", "{\"ok\":true}");
+}
+
+void WebUiServer::handleTerminalStart() {
+    if (!requireAuth()) {
+        return;
+    }
+
+    uint32_t baud = 9600;
+    if (server_.hasArg("plain") && server_.arg("plain").length() > 0) {
+        JsonDocument doc;
+        if (!deserializeJson(doc, server_.arg("plain"))) {
+            baud = doc["baud"] | 9600UL;
+        }
+    }
+
+    if (!opensvr_->enterTerminalMode(baud)) {
+        sendJsonError(409, "Unable to enter terminal mode (invalid baud or OTA in progress)");
+        return;
+    }
+
+    JsonDocument res;
+    res["ok"] = true;
+    res["active"] = true;
+    res["baud"] = opensvr_->terminalBaud();
+    String out;
+    serializeJson(res, out);
+    server_.send(200, "application/json", out);
+}
+
+void WebUiServer::handleTerminalStop() {
+    if (!requireAuth()) {
+        return;
+    }
+    opensvr_->exitTerminalMode();
+    server_.send(200, "application/json", "{\"ok\":true,\"active\":false}");
+}
+
+void WebUiServer::handleTerminalBaud() {
+    if (!requireAuth()) {
+        return;
+    }
+    JsonDocument doc;
+    if (deserializeJson(doc, server_.arg("plain"))) {
+        sendJsonError(400, "Invalid JSON");
+        return;
+    }
+    uint32_t baud = doc["baud"] | 0UL;
+    if (!opensvr_->setTerminalBaud(baud)) {
+        sendJsonError(400, "Invalid baud rate or terminal mode inactive");
+        return;
+    }
+    JsonDocument res;
+    res["ok"] = true;
+    res["baud"] = opensvr_->terminalBaud();
+    String out;
+    serializeJson(res, out);
+    server_.send(200, "application/json", out);
+}
+
+void WebUiServer::handleTerminalRead() {
+    if (!requireAuth()) {
+        return;
+    }
+    server_.sendHeader("Cache-Control", "no-store");
+
+    OpenSvrStatus srv = opensvr_->getStatus();
+    JsonDocument res;
+    res["active"] = srv.terminal_mode;
+    res["baud"] = srv.terminal_mode ? opensvr_->terminalBaud() : 0;
+    res["rx_bytes"] = srv.terminal_rx_bytes;
+    res["tx_bytes"] = srv.terminal_tx_bytes;
+
+    if (!srv.terminal_mode) {
+        res["data"] = "";
+        String out;
+        serializeJson(res, out);
+        server_.send(200, "application/json", out);
+        return;
+    }
+
+    uint8_t rx_buf[1024];
+    size_t got = opensvr_->terminalRead(rx_buf, sizeof(rx_buf));
+    if (got > 0) {
+        unsigned char b64_buf[1400];
+        size_t b64_len = 0;
+        if (mbedtls_base64_encode(b64_buf, sizeof(b64_buf) - 1, &b64_len, rx_buf, got) == 0) {
+            b64_buf[b64_len] = '\0';
+            res["data"] = reinterpret_cast<const char *>(b64_buf);
+        } else {
+            res["data"] = "";
+        }
+    } else {
+        res["data"] = "";
+    }
+
+    String out;
+    serializeJson(res, out);
+    server_.send(200, "application/json", out);
+}
+
+void WebUiServer::handleTerminalWrite() {
+    if (!requireAuth()) {
+        return;
+    }
+    if (!opensvr_->isTerminalMode()) {
+        sendJsonError(409, "Terminal mode is not active");
+        return;
+    }
+
+    JsonDocument doc;
+    if (deserializeJson(doc, server_.arg("plain"))) {
+        sendJsonError(400, "Invalid JSON");
+        return;
+    }
+
+    size_t written = 0;
+    if (doc["data"].is<const char *>()) {
+        const char *b64 = doc["data"] | "";
+        size_t b64_len = strlen(b64);
+        if (b64_len > 0) {
+            uint8_t raw[512];
+            size_t raw_len = 0;
+            if (mbedtls_base64_decode(raw, sizeof(raw), &raw_len,
+                                      reinterpret_cast<const unsigned char *>(b64),
+                                      b64_len) != 0) {
+                sendJsonError(400, "Invalid base64 payload");
+                return;
+            }
+            if (raw_len > 0) {
+                written = opensvr_->terminalWrite(raw, raw_len);
+            }
+        }
+    } else if (doc["text"].is<const char *>()) {
+        const char *txt = doc["text"] | "";
+        size_t txt_len = strlen(txt);
+        if (txt_len > 0) {
+            written = opensvr_->terminalWrite(reinterpret_cast<const uint8_t *>(txt), txt_len);
+        }
+    } else {
+        sendJsonError(400, "Missing data or text field");
+        return;
+    }
+
+    JsonDocument res;
+    res["ok"] = true;
+    res["written"] = written;
+    String out;
+    serializeJson(res, out);
+    server_.send(200, "application/json", out);
 }
 
 void WebUiServer::handleReboot() {

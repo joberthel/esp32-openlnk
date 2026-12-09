@@ -30,6 +30,7 @@ export interface SystemStatus {
   opensvr: {
     running: boolean;
     paused: boolean;
+    terminal_mode: boolean;
     link_state: number;
     current_baud: number;
     max_baud: number;
@@ -38,6 +39,8 @@ export interface SystemStatus {
     frames_tx_ok: number;
     keepalives_ok: number;
     baud_switches: number;
+    terminal_rx_bytes?: number;
+    terminal_tx_bytes?: number;
     events: StatusEvent[];
   };
   ota: {
@@ -88,6 +91,14 @@ export interface OtaCheckResult {
   release_url: string;
   asset_size: number;
   error: string;
+}
+
+export interface TerminalReadResult {
+  active: boolean;
+  baud: number;
+  rx_bytes: number;
+  tx_bytes: number;
+  data: string;
 }
 
 export async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {

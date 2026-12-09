@@ -172,6 +172,7 @@ watch(
 
 const linkLabel = computed(() => {
   if (props.status?.opensvr.paused) return 'Paused (OTA)';
+  if (props.status?.opensvr.terminal_mode) return 'Terminal Mode';
   const ls = props.status?.opensvr.link_state ?? 0;
   return ['Waiting for DOS', 'Syncing...', 'Connected'][ls] || 'Unknown';
 });

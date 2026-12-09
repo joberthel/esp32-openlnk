@@ -91,6 +91,8 @@ bool WifiManager::tryConnectSta(const AppSettings &settings) {
     WiFi.setSleep(false);
     WiFi.setAutoReconnect(true);
     WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);
+    WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+    WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
     WiFi.setHostname(settings.hostname);
 
     Serial.printf("[wifi] Connecting to SSID '%s'...\n", settings.wifi_ssid);
@@ -129,8 +131,10 @@ bool WifiManager::tryConnectSta(const AppSettings &settings) {
     if (WiFi.status() == WL_CONNECTED) {
         state_ = WifiModeState::STA_CONNECTED;
         sta_lost_since_ms_ = 0;
-        Serial.printf("[wifi] Connected! IP: %s (RSSI %d dBm)\n",
+        Serial.printf("[wifi] Connected! IP: %s (BSSID %s, ch %d, RSSI %d dBm)\n",
                       WiFi.localIP().toString().c_str(),
+                      WiFi.BSSIDstr().c_str(),
+                      WiFi.channel(),
                       WiFi.RSSI());
         startMdns(settings.hostname);
         return true;

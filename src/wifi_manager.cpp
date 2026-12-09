@@ -4,6 +4,8 @@
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <WiFi.h>
+#include <algorithm>
+#include <cstring>
 #include "esp_netif.h"
 #include "esp_wifi.h"
 
@@ -11,8 +13,63 @@ namespace {
 DNSServer g_dns_server;
 constexpr uint16_t kDnsPort = 53;
 constexpr uint32_t kStaDropFallbackMs = 30000UL;
+constexpr uint32_t kStaRescanAfterMs = 6000UL;
 constexpr uint32_t kResetHoldMs = 5000UL;
+constexpr size_t kMaxApCandidates = 8;
 bool g_events_registered = false;
+
+struct ApCandidate {
+    uint8_t bssid[6];
+    int32_t channel;
+    int32_t rssi;
+    wifi_auth_mode_t auth;
+};
+
+bool connectAttempt(const char *ssid,
+                    const char *pass,
+                    int32_t channel,
+                    const uint8_t *bssid,
+                    uint32_t timeout_ms) {
+    if (bssid != nullptr) {
+        Serial.printf("[wifi] Trying BSSID %02X:%02X:%02X:%02X:%02X:%02X (ch %d)...\n",
+                      bssid[0], bssid[1], bssid[2], bssid[3], bssid[4], bssid[5],
+                      static_cast<int>(channel));
+        WiFi.begin(ssid, pass, channel, bssid);
+    } else {
+        Serial.printf("[wifi] Trying SSID '%s' (any BSSID)...\n", ssid);
+        WiFi.begin(ssid, pass);
+    }
+
+    WiFi.setTxPower(OPENLNK_WIFI_TX_POWER);
+    WiFi.setSleep(false);
+
+    uint32_t half_timeout = timeout_ms / 2UL;
+    uint32_t start = millis();
+    while (WiFi.status() != WL_CONNECTED && (millis() - start) < half_timeout) {
+        delay(100);
+    }
+
+    if (WiFi.status() != WL_CONNECTED) {
+        Serial.println("[wifi] Retrying with PMF disabled + WPA3 H2E compatibility...");
+        wifi_config_t conf {};
+        if (esp_wifi_get_config(WIFI_IF_STA, &conf) == ESP_OK) {
+            conf.sta.pmf_cfg.capable = false;
+            conf.sta.pmf_cfg.required = false;
+            conf.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+            conf.sta.threshold.authmode = WIFI_AUTH_WPA_PSK;
+            esp_wifi_disconnect();
+            esp_wifi_set_config(WIFI_IF_STA, &conf);
+            WiFi.setTxPower(OPENLNK_WIFI_TX_POWER);
+            esp_wifi_connect();
+        }
+        uint32_t retry_start = millis();
+        while (WiFi.status() != WL_CONNECTED && (millis() - retry_start) < half_timeout) {
+            delay(100);
+        }
+    }
+
+    return WiFi.status() == WL_CONNECTED;
+}
 
 void onWifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
     switch (event) {
@@ -89,48 +146,93 @@ bool WifiManager::tryConnectSta(const AppSettings &settings) {
     WiFi.softAPdisconnect(true);
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);
+    WiFi.setTxPower(OPENLNK_WIFI_TX_POWER);
     WiFi.setAutoReconnect(true);
     WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);
     WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
     WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
     WiFi.setHostname(settings.hostname);
 
-    Serial.printf("[wifi] Connecting to SSID '%s'...\n", settings.wifi_ssid);
-    WiFi.begin(settings.wifi_ssid, settings.wifi_pass);
-
-    // Must be called AFTER WiFi.begin() once STA has started
-    WiFi.setTxPower(OPENLNK_WIFI_TX_POWER);
-    WiFi.setSleep(false);
     Serial.printf("[wifi] TX power set to %d (quarter-dBm)\n",
                   static_cast<int>(WiFi.getTxPower()));
+    Serial.printf("[wifi] Scanning for strongest AP of SSID '%s'...\n", settings.wifi_ssid);
 
-    uint32_t half_timeout = WIFI_CONNECT_TIMEOUT_MS / 2UL;
-    uint32_t start = millis();
-    while (WiFi.status() != WL_CONNECTED && (millis() - start) < half_timeout) {
-        delay(200);
+    ApCandidate candidates[kMaxApCandidates];
+    size_t candidate_count = 0;
+
+    WiFi.scanDelete();
+    int found = WiFi.scanNetworks(false, false);
+    if (found > 0) {
+        for (int i = 0; i < found; ++i) {
+            if (WiFi.SSID(i) != settings.wifi_ssid) {
+                continue;
+            }
+            const uint8_t *bssid = WiFi.BSSID(i);
+            if (bssid == nullptr) {
+                continue;
+            }
+            if (candidate_count < kMaxApCandidates) {
+                memcpy(candidates[candidate_count].bssid, bssid, 6);
+                candidates[candidate_count].channel = WiFi.channel(i);
+                candidates[candidate_count].rssi = WiFi.RSSI(i);
+                candidates[candidate_count].auth = WiFi.encryptionType(i);
+                ++candidate_count;
+            }
+        }
+    }
+    WiFi.scanDelete();
+
+    std::sort(candidates, candidates + candidate_count,
+              [](const ApCandidate &a, const ApCandidate &b) {
+                  return a.rssi > b.rssi;
+              });
+
+    if (candidate_count > 0) {
+        Serial.printf("[wifi] Found %u AP(s) for '%s':\n",
+                      static_cast<unsigned>(candidate_count), settings.wifi_ssid);
+        for (size_t i = 0; i < candidate_count; ++i) {
+            const auto &c = candidates[i];
+            Serial.printf("[wifi]   #%u BSSID %02X:%02X:%02X:%02X:%02X:%02X ch=%d RSSI=%d dBm auth=%d\n",
+                          static_cast<unsigned>(i + 1),
+                          c.bssid[0], c.bssid[1], c.bssid[2],
+                          c.bssid[3], c.bssid[4], c.bssid[5],
+                          static_cast<int>(c.channel),
+                          static_cast<int>(c.rssi),
+                          static_cast<int>(c.auth));
+        }
+    } else {
+        Serial.printf("[wifi] No APs matched '%s' in scan, trying direct connect\n",
+                      settings.wifi_ssid);
     }
 
-    if (WiFi.status() != WL_CONNECTED) {
-        Serial.println("[wifi] Retrying with PMF disabled + WPA3 H2E compatibility...");
-        wifi_config_t conf {};
-        if (esp_wifi_get_config(WIFI_IF_STA, &conf) == ESP_OK) {
-            conf.sta.pmf_cfg.capable = false;
-            conf.sta.pmf_cfg.required = false;
-            conf.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
-            conf.sta.threshold.authmode = WIFI_AUTH_WPA_PSK;
-            esp_wifi_disconnect();
-            esp_wifi_set_config(WIFI_IF_STA, &conf);
-            esp_wifi_connect();
+    bool connected = false;
+    size_t max_tries = std::min(candidate_count, static_cast<size_t>(3));
+    for (size_t i = 0; i < max_tries; ++i) {
+        uint32_t attempt_timeout = (i == 0) ? 8000UL : 5000UL;
+        if (connectAttempt(settings.wifi_ssid,
+                           settings.wifi_pass,
+                           candidates[i].channel,
+                           candidates[i].bssid,
+                           attempt_timeout)) {
+            connected = true;
+            break;
         }
-        uint32_t retry_start = millis();
-        while (WiFi.status() != WL_CONNECTED && (millis() - retry_start) < half_timeout) {
-            delay(200);
-        }
+        WiFi.disconnect(false);
+        delay(100);
     }
 
-    if (WiFi.status() == WL_CONNECTED) {
+    if (!connected && candidate_count == 0) {
+        connected = connectAttempt(settings.wifi_ssid,
+                                   settings.wifi_pass,
+                                   0,
+                                   nullptr,
+                                   WIFI_CONNECT_TIMEOUT_MS);
+    }
+
+    if (connected && WiFi.status() == WL_CONNECTED) {
         state_ = WifiModeState::STA_CONNECTED;
         sta_lost_since_ms_ = 0;
+        sta_rescan_attempted_ = false;
         Serial.printf("[wifi] Connected! IP: %s (BSSID %s, ch %d, RSSI %d dBm)\n",
                       WiFi.localIP().toString().c_str(),
                       WiFi.BSSIDstr().c_str(),
@@ -273,8 +375,15 @@ void WifiManager::loop() {
         if (WiFi.status() != WL_CONNECTED) {
             if (sta_lost_since_ms_ == 0) {
                 sta_lost_since_ms_ = millis();
+                sta_rescan_attempted_ = false;
                 Serial.println("[wifi] STA connection lost, retrying...");
                 WiFi.reconnect();
+            } else if (!sta_rescan_attempted_ && (millis() - sta_lost_since_ms_) >= kStaRescanAfterMs) {
+                sta_rescan_attempted_ = true;
+                Serial.println("[wifi] STA still offline, re-scanning for strongest AP...");
+                if (settings_ != nullptr && !tryConnectSta(*settings_)) {
+                    startApMode(*settings_);
+                }
             } else if ((millis() - sta_lost_since_ms_) >= kStaDropFallbackMs) {
                 Serial.println("[wifi] STA unreachable for 30s, switching to AP fallback");
                 if (settings_ != nullptr) {
@@ -283,6 +392,7 @@ void WifiManager::loop() {
             }
         } else {
             sta_lost_since_ms_ = 0;
+            sta_rescan_attempted_ = false;
         }
     }
 }

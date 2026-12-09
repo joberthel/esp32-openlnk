@@ -39,5 +39,6 @@ private:
     uint32_t reconnect_at_ms_ = 0;
     uint32_t last_sta_check_ms_ = 0;
     uint32_t sta_lost_since_ms_ = 0;
+    bool sta_rescan_attempted_ = false;
     uint32_t reset_btn_pressed_ms_ = 0;
 };

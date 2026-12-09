@@ -858,7 +858,6 @@ bool StorageManager::createDirectory(const String &rel_path, String &err) {
     int last_slash = clean.lastIndexOf('/');
     String parent = (last_slash > 0) ? clean.substring(0, last_slash) : "/";
     String name = normalizeDosName(clean.substring(last_slash + 1));
-    String normalized = (parent == "/") ? ("/" + name) : (parent + "/" + name);
 
     if (!lock(5000)) {
         err = "SD card busy";
@@ -870,6 +869,14 @@ bool StorageManager::createDirectory(const String &rel_path, String &err) {
         return false;
     }
 
+    String norm_parent;
+    if (!ensureDirChainLocked(parent, norm_parent, err)) {
+        unmountFatFsLocked();
+        unlock();
+        return false;
+    }
+
+    String normalized = (norm_parent == "/") ? ("/" + name) : (norm_parent + "/" + name);
     String full = String(kVfsBasePath) + normalized;
     bool ok = (mkdir(full.c_str(), 0755) == 0);
     if (!ok) {
@@ -1249,6 +1256,44 @@ void StorageManager::endDownload(FILE *fp) {
     unlock();
 }
 
+bool StorageManager::ensureDirChainLocked(const String &clean_dir, String &normalized_dir, String &err) {
+    if (clean_dir == "/") {
+        normalized_dir = "/";
+        return true;
+    }
+
+    normalized_dir = "";
+    int start = 1;
+    while (start < static_cast<int>(clean_dir.length())) {
+        int slash = clean_dir.indexOf('/', start);
+        String seg = (slash >= 0) ? clean_dir.substring(start, slash) : clean_dir.substring(start);
+        start = (slash >= 0) ? (slash + 1) : static_cast<int>(clean_dir.length());
+        if (seg.length() == 0) {
+            continue;
+        }
+
+        String norm_seg = normalizeDosName(seg);
+        normalized_dir += "/" + norm_seg;
+        String full = String(kVfsBasePath) + normalized_dir;
+
+        struct stat st {};
+        if (stat(full.c_str(), &st) == 0) {
+            if (!S_ISDIR(st.st_mode)) {
+                err = "Target path is not a directory";
+                return false;
+            }
+        } else if (mkdir(full.c_str(), 0755) != 0 && errno != EEXIST) {
+            err = "Failed to create folder";
+            return false;
+        }
+    }
+
+    if (normalized_dir.length() == 0) {
+        normalized_dir = "/";
+    }
+    return true;
+}
+
 bool StorageManager::beginUpload(const String &dir_path, const String &raw_filename, String &final_name, String &err) {
     String clean_dir;
     if (!sanitizeRelPath(dir_path, clean_dir)) {
@@ -1268,14 +1313,20 @@ bool StorageManager::beginUpload(const String &dir_path, const String &raw_filen
         return false;
     }
 
+    String normalized_dir;
+    if (!ensureDirChainLocked(clean_dir, normalized_dir, err)) {
+        unlock();
+        return false;
+    }
+
     if (upload_fp_ != nullptr) {
         fclose(upload_fp_);
         upload_fp_ = nullptr;
     }
 
-    upload_full_path_ = (clean_dir == "/")
+    upload_full_path_ = (normalized_dir == "/")
                             ? (String(kVfsBasePath) + "/" + final_name)
-                            : (String(kVfsBasePath) + clean_dir + "/" + final_name);
+                            : (String(kVfsBasePath) + normalized_dir + "/" + final_name);
 
     upload_fp_ = fopen(upload_full_path_.c_str(), "wb");
     if (upload_fp_ == nullptr) {

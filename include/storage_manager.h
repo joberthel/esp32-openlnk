@@ -88,6 +88,7 @@ private:
     void deinitFatFsBridgeLocked();
     bool ensureFatFsMountedLocked();
     void unmountFatFsLocked();
+    bool ensureDirChainLocked(const String &clean_dir, String &normalized_dir, String &err);
     void notifyDosMediaChangedLocked();
     void refreshDriveSetLocked();
     bool updateVbrLabelLocked(const char padded_label[11]);

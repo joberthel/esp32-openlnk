@@ -51,12 +51,13 @@
       </template>
 
       <FileDropzone
-        cta="Drop files here"
-        hint="Filenames are automatically normalized to MS-DOS 8.3 format. Multi-file upload supported."
-        aria-label="Upload files to active drive"
+        cta="Drop files or folders here"
+        hint="Filenames and folders are normalized to MS-DOS 8.3 format. Multi-file and folder upload supported."
+        aria-label="Upload files or folders to active drive"
         :multiple="true"
+        :allow-directory="true"
         :progress="{ active: uploading, label: uploadLabel, pct: uploadPct }"
-        @select="uploadFiles"
+        @select-items="uploadItems"
       />
 
       <!-- Breadcrumbs + Free Space -->
@@ -196,7 +197,7 @@ import AlertBanner from './ui/AlertBanner.vue';
 import BaseButton from './ui/BaseButton.vue';
 import BaseCard from './ui/BaseCard.vue';
 import BreadcrumbNav from './ui/BreadcrumbNav.vue';
-import FileDropzone from './ui/FileDropzone.vue';
+import FileDropzone, { type UploadSelection } from './ui/FileDropzone.vue';
 import TextInputDialog from './ui/TextInputDialog.vue';
 import FileRow from './FileRow.vue';
 import ParentDirRow from './ParentDirRow.vue';
@@ -396,28 +397,57 @@ async function runConfirmAction() {
   }
 }
 
-async function uploadFiles(fileList: FileList) {
-  const files = Array.from(fileList);
+async function uploadItems(selection: UploadSelection) {
+  const { files, emptyDirs } = selection;
+  if (files.length === 0 && emptyDirs.length === 0) return;
+
   uploading.value = true;
   let okCount = 0;
+  let dirCount = 0;
+
+  for (const dir of emptyDirs) {
+    try {
+      await apiJson('/api/mkdir', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: joinPath(dir) }),
+      });
+      dirCount++;
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (!msg.includes('already exists')) {
+        emit('toast', `Folder failed (${dir}): ${msg}`);
+      }
+    }
+  }
 
   for (let i = 0; i < files.length; i++) {
-    const f = files[i];
-    uploadLabel.value = `(${i + 1}/${files.length}) ${f.name}`;
+    const { file, relativePath } = files[i];
+    const slash = relativePath.lastIndexOf('/');
+    const subDir = slash > 0 ? relativePath.slice(0, slash) : '';
+    const targetDir = subDir ? joinPath(subDir) : curPath.value;
+
+    uploadLabel.value = `(${i + 1}/${files.length}) ${relativePath}`;
     uploadPct.value = 0;
     try {
-      await uploadWithProgress(`/api/upload?path=${encodeURIComponent(curPath.value)}`, 'file', f, (pct) => {
+      await uploadWithProgress(`/api/upload?path=${encodeURIComponent(targetDir)}`, 'file', file, (pct) => {
         uploadPct.value = pct;
       });
       okCount++;
     } catch (e) {
-      emit('toast', `Upload failed (${f.name}): ${(e as Error).message}`);
+      emit('toast', `Upload failed (${relativePath}): ${(e as Error).message}`);
     }
   }
 
   uploading.value = false;
-  if (okCount > 0) {
-    emit('toast', `Uploaded ${okCount} file(s)`);
+  if (okCount > 0 || dirCount > 0) {
+    if (okCount > 0 && dirCount > 0) {
+      emit('toast', `Uploaded ${okCount} file(s) and ${dirCount} empty folder(s)`);
+    } else if (okCount > 0) {
+      emit('toast', `Uploaded ${okCount} file(s)`);
+    } else {
+      emit('toast', `Created ${dirCount} folder(s)`);
+    }
     emit('refresh');
     await loadFiles();
   }

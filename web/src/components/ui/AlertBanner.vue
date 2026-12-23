@@ -1,10 +1,8 @@
 <template>
-  <div
-    :role="tone === 'err' ? 'alert' : 'status'"
-    class="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm"
-    :class="toneClasses"
-  >
-    <div><slot /></div>
+  <div :role="tone === 'err' ? 'alert' : 'status'" class="alert" :class="toneClass">
+    <div>
+      <span class="alert-label">{{ label || defaultLabel }}</span><slot />
+    </div>
     <div v-if="$slots.action" class="shrink-0">
       <slot name="action" />
     </div>
@@ -17,13 +15,11 @@ import { computed } from 'vue';
 const props = withDefaults(
   defineProps<{
     tone?: 'ok' | 'warn' | 'err';
+    label?: string;
   }>(),
   { tone: 'ok' },
 );
 
-const toneClasses = computed(() => {
-  if (props.tone === 'err') return 'border-rose-500/40 bg-rose-500/10 text-rose-200';
-  if (props.tone === 'warn') return 'border-amber-500/40 bg-amber-500/10 text-amber-200';
-  return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200';
-});
+const toneClass = computed(() => (props.tone === 'err' ? 'alert-err' : props.tone === 'warn' ? 'alert-warn' : ''));
+const defaultLabel = computed(() => (props.tone === 'err' ? 'ERROR' : props.tone === 'warn' ? 'WARNING' : 'OK'));
 </script>

@@ -1,0 +1,12 @@
+ibm-vga-8x16.woff2
+
+"Web437_IBM_VGA_8x16" from The Ultimate Oldschool PC Font Pack v2.2
+by VileR (https://int10h.org/oldschool-pc-fonts/), a recreation of the IBM VGA
+8x16 ROM font. Licensed under CC BY-SA 4.0:
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes: the original WOFF file was re-encoded as WOFF2. No glyphs were edited.
+
+The attribution is shown in the page footer of the web UI. Under CC BY-SA 4.0
+this font file stays under the same license. It does not affect the license
+of the rest of this project.

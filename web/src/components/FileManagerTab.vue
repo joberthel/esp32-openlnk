@@ -1,10 +1,10 @@
 <template>
-  <div class="space-y-4">
+  <div class="flex flex-col gap-8">
     <!-- Storage Status Banner -->
     <AlertBanner v-if="status?.sd.health === 'no_card'" tone="err">
       No SD card or internal flash available. Insert a microSD card and click Remount.
       <template #action>
-        <BaseButton size="sm" :loading="remounting" loading-label="Checking..." @click="remountSd">
+        <BaseButton :loading="remounting" loading-label="Checking..." @click="remountSd">
           Remount
         </BaseButton>
       </template>
@@ -14,133 +14,95 @@
       SD card detected ({{ formatBytes(status.sd.card_bytes) }}), but
       <strong>not MS-DOS FAT16 (&le; 2 GB)</strong>.
       <template #action>
-        <BaseButton variant="primary" size="sm" @click="formatOpen = true">
+        <BaseButton variant="primary" @click="formatOpen = true">
           Format as FAT16
         </BaseButton>
       </template>
     </AlertBanner>
 
-    <AlertBanner v-else-if="status?.sd.backend === 'flash'" tone="ok">
-      No SD card detected — using <strong>Internal ESP32 Flash (~832 KB FAT12)</strong> as fallback drive.
+    <AlertBanner v-else-if="status?.sd.backend === 'flash'" tone="ok" label="NOTE">
+      No SD card detected - using <strong>Internal ESP32 Flash (~832 KB FAT12)</strong> as fallback drive.
       <template #action>
-        <BaseButton size="sm" :loading="remounting" loading-label="Checking..." @click="remountSd">
+        <BaseButton :loading="remounting" loading-label="Checking..." @click="remountSd">
           Check SD
         </BaseButton>
       </template>
     </AlertBanner>
 
-    <!-- Main File Manager Card -->
-    <BaseCard>
-      <template #title>
-        <h2 class="text-base font-semibold text-slate-100">
-          {{ status?.sd.backend === 'flash' ? 'Internal Flash' : 'SD Card' }}
-        </h2>
-        <span class="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-xs font-semibold text-amber-400">
-          {{ status?.sd.drive_letter || 'C' }}:{{ status?.sd.label ? ` ${status.sd.label}` : '' }}
+    <!-- Main File Manager Window -->
+    <BaseCard :title="winTitle" tone="blue">
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <BreadcrumbNav :root-label="`${status?.sd.drive_letter || 'C'}:`" :path="curPath" @navigate="openDir" />
+        <div class="btn-row">
+          <BaseButton @click="openMkdirModal">New folder</BaseButton>
+          <BaseButton :loading="remounting" loading-label="Checking..." @click="remountSd">Remount</BaseButton>
+        </div>
+      </div>
+
+      <!-- File Table with @dnd-kit/vue Drag & Drop Move -->
+      <DragDropProvider @dragEnd="onDragEnd">
+        <table class="dir">
+          <caption class="sr-only">
+            Files and folders in
+            {{ curPath }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" class="sm:w-[40%]">Name</th>
+              <th scope="col" class="hidden w-[22%] text-right sm:table-cell">Size</th>
+              <th scope="col" class="text-right sm:w-[38%]">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <ParentDirRow v-if="curPath !== '/'" :parent-path="parentPath" @navigate="openDir" />
+            <tr v-if="loadingFiles">
+              <td colspan="3" class="!border-l-0 py-4">Loading...</td>
+            </tr>
+            <tr v-else-if="filesError">
+              <td colspan="3" class="!border-l-0 py-4 text-yellow">Error: {{ filesError }}</td>
+            </tr>
+            <tr v-else-if="sortedEntries.length === 0">
+              <td colspan="3" class="!border-l-0 py-4">Directory is empty</td>
+            </tr>
+            <FileRow
+              v-for="item in sortedEntries"
+              v-else
+              :key="item.name"
+              :item="item"
+              :full-path="joinPath(item.name)"
+              @open-dir="openDir"
+              @rename="openRenameModal"
+              @delete="askDelete"
+            />
+          </tbody>
+        </table>
+
+        <DragOverlay>
+          <template #default="{ source }">
+            <div v-if="source" class="ghost">
+              {{ (source.data as { name?: string }).name || 'Moving...' }}
+            </div>
+          </template>
+        </DragOverlay>
+      </DragDropProvider>
+
+      <div class="flex flex-wrap justify-between gap-x-8 gap-y-2">
+        <span>{{ summary }}</span>
+        <span v-if="status && status.sd.total_bytes > 0" class="flex flex-wrap gap-x-4 gap-y-2">
+          <BlockMeter :pct="usedPct" :label="`${usedPct} percent of the drive is used`" />
+          <span>{{ formatBytes(status.sd.free_bytes) }} free of {{ formatBytes(status.sd.total_bytes) }}</span>
         </span>
-      </template>
-      <template #actions>
-        <BaseButton size="sm" :loading="remounting" loading-label="Checking..." @click="remountSd">
-          <ArrowPathIcon aria-hidden="true" class="h-3.5 w-3.5" />
-          <span>Remount</span>
-        </BaseButton>
-        <BaseButton size="sm" @click="openMkdirModal">
-          <FolderPlusIcon aria-hidden="true" class="h-3.5 w-3.5" />
-          <span>Folder</span>
-        </BaseButton>
-      </template>
+      </div>
 
       <FileDropzone
         cta="Drop files or folders here"
-        hint="Filenames and folders are normalized to MS-DOS 8.3 format. Multi-file and folder upload supported."
+        hint="Names are shortened to 8.3 format. Several files and whole folders work."
         aria-label="Upload files or folders to active drive"
         :multiple="true"
         :allow-directory="true"
         :progress="{ active: uploading, label: uploadLabel, pct: uploadPct }"
         @select-items="uploadItems"
       />
-
-      <!-- Breadcrumbs + Free Space -->
-      <div class="my-3 flex flex-wrap items-center justify-between gap-2">
-        <BreadcrumbNav
-          :root-label="`${status?.sd.drive_letter || 'C'}:`"
-          :path="curPath"
-          @navigate="openDir"
-        />
-
-        <div v-if="status && status.sd.total_bytes > 0" class="flex items-center gap-2.5">
-          <div
-            role="progressbar"
-            :aria-valuenow="usedPct"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            :aria-label="`Storage used: ${usedPct}%`"
-            class="h-1.5 w-24 overflow-hidden rounded-full border border-slate-800 bg-slate-950"
-          >
-            <div
-              class="h-full transition-all"
-              :class="usedPct > 95 ? 'bg-rose-500' : usedPct > 80 ? 'bg-amber-500' : 'bg-emerald-500'"
-              :style="{ width: `${usedPct}%` }"
-            />
-          </div>
-          <span class="font-mono text-xs text-slate-400">
-            Free: {{ formatBytes(status.sd.free_bytes) }} / {{ formatBytes(status.sd.total_bytes) }}
-          </span>
-        </div>
-      </div>
-
-      <!-- File Table with @dnd-kit/vue Drag & Drop Move -->
-      <DragDropProvider @dragEnd="onDragEnd">
-        <div class="overflow-x-auto">
-          <table class="w-full border-collapse text-left text-sm">
-            <caption class="sr-only">Files and folders in {{ curPath }}</caption>
-            <thead>
-              <tr class="border-b border-slate-800 text-xs uppercase text-slate-400">
-                <th scope="col" class="px-2.5 py-2 font-semibold">Name</th>
-                <th scope="col" class="hidden w-24 px-2.5 py-2 font-semibold sm:table-cell">Size</th>
-                <th scope="col" class="w-32 px-2.5 py-2 text-right font-semibold sm:w-56">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <ParentDirRow
-                v-if="curPath !== '/'"
-                :parent-path="parentPath"
-                @navigate="openDir"
-              />
-              <tr v-if="loadingFiles">
-                <td colspan="3" class="px-2.5 py-6 text-center text-sm text-slate-400">Loading...</td>
-              </tr>
-              <tr v-else-if="filesError">
-                <td colspan="3" class="px-2.5 py-6 text-center text-sm text-rose-400">{{ filesError }}</td>
-              </tr>
-              <tr v-else-if="sortedEntries.length === 0">
-                <td colspan="3" class="px-2.5 py-6 text-center text-sm text-slate-400">Directory is empty</td>
-              </tr>
-              <FileRow
-                v-for="item in sortedEntries"
-                v-else
-                :key="item.name"
-                :item="item"
-                :full-path="joinPath(item.name)"
-                @open-dir="openDir"
-                @rename="openRenameModal"
-                @delete="askDelete"
-              />
-            </tbody>
-          </table>
-        </div>
-
-        <DragOverlay>
-          <template #default="{ source }">
-            <div
-              v-if="source"
-              class="rounded-lg border border-amber-400 bg-slate-900 px-3 py-1.5 font-mono text-xs font-semibold text-amber-300 shadow-xl"
-            >
-              {{ (source.data as { name?: string }).name || 'Moving...' }}
-            </div>
-          </template>
-        </DragOverlay>
-      </DragDropProvider>
     </BaseCard>
 
     <TextInputDialog
@@ -192,10 +154,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { DragDropProvider, DragOverlay } from '@dnd-kit/vue';
-import { ArrowPathIcon, FolderPlusIcon } from '@heroicons/vue/20/solid';
 import AlertBanner from './ui/AlertBanner.vue';
 import BaseButton from './ui/BaseButton.vue';
 import BaseCard from './ui/BaseCard.vue';
+import BlockMeter from './ui/BlockMeter.vue';
 import BreadcrumbNav from './ui/BreadcrumbNav.vue';
 import FileDropzone, { type UploadSelection } from './ui/FileDropzone.vue';
 import TextInputDialog from './ui/TextInputDialog.vue';
@@ -203,7 +165,7 @@ import FileRow from './FileRow.vue';
 import ParentDirRow from './ParentDirRow.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import FormatStorageDialog from './FormatStorageDialog.vue';
-import { apiJson, formatBytes, uploadWithProgress, type FileEntry, type SystemStatus } from '../api';
+import { apiJson, formatBytes, formatCount, uploadWithProgress, type FileEntry, type SystemStatus } from '../api';
 
 const props = defineProps<{
   status: SystemStatus | null;
@@ -248,6 +210,19 @@ const usedPct = computed(() => {
   if (!s || !s.total_bytes) return 0;
   const used = Math.max(0, s.total_bytes - s.free_bytes);
   return Math.min(100, Math.round((used * 100) / s.total_bytes));
+});
+
+const winTitle = computed(() => {
+  const s = props.status?.sd;
+  return `${s?.drive_letter || 'C'}:\\ ${s?.label || (s?.backend === 'flash' ? 'FLASH' : 'SD CARD')}`;
+});
+
+const summary = computed(() => {
+  if (loadingFiles.value || filesError.value) return '';
+  const dirs = entries.value.filter((e) => e.is_dir).length;
+  const files = entries.value.length - dirs;
+  const bytes = entries.value.reduce((sum, e) => sum + (e.is_dir ? 0 : e.size), 0);
+  return `${files} ${files === 1 ? 'file' : 'files'}, ${dirs} ${dirs === 1 ? 'folder' : 'folders'}, ${formatCount(bytes)} bytes`;
 });
 
 const parentPath = computed(() => {

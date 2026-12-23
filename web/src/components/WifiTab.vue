@@ -1,90 +1,79 @@
 <template>
-  <BaseCard title="Wi-Fi Configuration">
-    <AlertBanner v-if="status?.wifi.mode === 'sta'" tone="ok" class="mb-4">
-      Connected to <strong>{{ status.wifi.ssid }}</strong> · IP:
-      <strong class="font-mono">{{ status.wifi.ip }}</strong> · mDNS:
-      <strong class="font-mono">http://{{ status.wifi.hostname }}.local</strong>
+  <BaseCard title="Wi-Fi">
+    <AlertBanner v-if="status?.wifi.mode === 'sta'" tone="ok">
+      Connected to <strong>{{ status.wifi.ssid }}</strong> ({{ status.wifi.rssi }} dBm).
+      IP: <strong>{{ status.wifi.ip }}</strong>. mDNS:
+      <strong>http://{{ status.wifi.hostname }}.local</strong>
     </AlertBanner>
-    <AlertBanner v-else tone="warn" class="mb-4">
-      Setup AP active: <strong>{{ status?.wifi.ssid || 'ESP32 OpenLNK' }}</strong> (IP
-      <strong class="font-mono">{{ status?.wifi.ip || '192.168.4.1' }}</strong>). Configure your home Wi-Fi below.
+    <AlertBanner v-else tone="warn" label="SETUP AP">
+      <strong>{{ status?.wifi.ssid || 'ESP32 OpenLNK' }}</strong> is active (IP
+      <strong>{{ status?.wifi.ip || '192.168.4.1' }}</strong>). Configure your home Wi-Fi below.
     </AlertBanner>
 
-    <div class="grid gap-4 sm:grid-cols-2">
-      <label class="block text-xs font-medium text-slate-400">
-        Wi-Fi SSID
+    <div class="fields">
+      <div class="fld">
+        <label :for="ids.ssid">Network name (SSID)</label>
         <input
+          :id="ids.ssid"
           v-model="form.wifi_ssid"
           type="text"
           maxlength="32"
           placeholder="HomeNetwork"
-          class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
+          autocomplete="off"
+          class="inp"
         />
-      </label>
+      </div>
 
-      <label class="block text-xs font-medium text-slate-400">
-        Wi-Fi Password (leave blank to keep current)
-        <div class="relative mt-1.5">
+      <div class="fld">
+        <label :for="ids.pass">Password</label>
+        <div class="flex gap-2">
           <input
+            :id="ids.pass"
             v-model="form.wifi_pass"
             :type="showPass ? 'text' : 'password'"
             maxlength="64"
-            :placeholder="settings?.wifi_pass_set ? '(saved — leave blank to keep)' : 'Wi-Fi password'"
-            class="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pr-14 pl-3 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
+            :placeholder="settings?.wifi_pass_set ? '(saved - leave blank to keep)' : 'Wi-Fi password'"
+            autocomplete="off"
+            class="inp"
           />
           <button
             type="button"
             :aria-pressed="showPass"
             :aria-label="showPass ? 'Hide Wi-Fi password' : 'Show Wi-Fi password'"
-            class="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+            class="btn"
             @click="showPass = !showPass"
           >
-            <EyeSlashIcon v-if="showPass" aria-hidden="true" class="h-4 w-4" />
-            <EyeIcon v-else aria-hidden="true" class="h-4 w-4" />
+            {{ showPass ? 'Hide' : 'Show' }}
           </button>
         </div>
-      </label>
+        <span class="fld-hint">Leave blank to keep the saved one</span>
+      </div>
 
-      <label class="block text-xs font-medium text-slate-400">
-        mDNS Hostname (.local)
-        <input
-          v-model="form.hostname"
-          type="text"
-          maxlength="32"
-          placeholder="openlnk"
-          class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
-        />
-      </label>
+      <div class="fld">
+        <label :for="ids.host">Device name (mDNS)</label>
+        <input :id="ids.host" v-model="form.hostname" type="text" maxlength="32" placeholder="openlnk" class="inp" />
+        <span class="fld-hint">Opens at http://{{ form.hostname || 'openlnk' }}.local</span>
+      </div>
     </div>
 
-    <div class="mt-4 flex flex-wrap gap-2">
+    <div class="btn-row">
       <BaseButton variant="primary" :loading="saving" loading-label="Saving..." @click="saveWifi">
         Save &amp; Connect
       </BaseButton>
-      <BaseButton :loading="scanning" loading-label="Scanning..." @click="scan">
-        Scan Networks
-      </BaseButton>
-      <BaseButton variant="danger" @click="clearConfirmOpen = true">
-        Clear Wi-Fi (AP Mode)
-      </BaseButton>
+      <BaseButton :loading="scanning" loading-label="Scanning..." @click="scan">Scan Networks</BaseButton>
+      <BaseButton variant="danger" @click="clearConfirmOpen = true">Clear Wi-Fi (AP Mode)</BaseButton>
     </div>
 
-    <div v-if="networks.length" class="mt-4 flex flex-wrap gap-2">
-      <button
-        v-for="n in networks"
-        :key="n.ssid"
-        type="button"
-        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 transition hover:border-amber-500"
-        @click="form.wifi_ssid = n.ssid"
-      >
-        <LockClosedIcon v-if="n.enc" aria-hidden="true" class="h-3.5 w-3.5 text-slate-400" />
-        <span>{{ n.ssid }} ({{ n.rssi }} dBm)</span>
+    <div v-if="networks.length" class="flex flex-col bg-blue p-2 text-cyan" role="group" aria-label="Found networks">
+      <button v-for="n in networks" :key="n.ssid" type="button" class="net" @click="form.wifi_ssid = n.ssid">
+        <span>{{ n.ssid }}</span>
+        <span>{{ n.rssi }} dBm, {{ n.enc ? 'locked' : 'open' }}</span>
       </button>
     </div>
 
-    <p class="mt-4 text-xs text-slate-400">
-      Tip: If no Wi-Fi is configured or unreachable, the open setup AP starts automatically. You can also hold the
-      onboard <strong>BOOT button (GPIO 9)</strong> for 5 seconds to reset Wi-Fi.
+    <p class="copy">
+      No Wi-Fi? OpenLNK opens its own setup network. You can also hold the BOOT button (GPIO 9) for 5 seconds to reset
+      Wi-Fi.
     </p>
 
     <ConfirmDialog
@@ -100,8 +89,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue';
-import { EyeIcon, EyeSlashIcon, LockClosedIcon } from '@heroicons/vue/20/solid';
+import { reactive, ref, useId, watch } from 'vue';
 import AlertBanner from './ui/AlertBanner.vue';
 import BaseButton from './ui/BaseButton.vue';
 import BaseCard from './ui/BaseCard.vue';
@@ -116,6 +104,9 @@ const props = defineProps<{
 const emit = defineEmits<{
   toast: [msg: string];
 }>();
+
+const uid = useId();
+const ids = { ssid: `${uid}-ssid`, pass: `${uid}-pass`, host: `${uid}-host` };
 
 const form = reactive({
   wifi_ssid: '',
@@ -156,7 +147,7 @@ async function saveWifi() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    emit('toast', 'Wi-Fi saved — reconnecting...');
+    emit('toast', 'Wi-Fi saved - reconnecting...');
   } catch (e) {
     emit('toast', `Error: ${(e as Error).message}`);
   } finally {
@@ -172,7 +163,7 @@ async function clearWifi() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ wifi_ssid: '', wifi_pass: '' }),
     });
-    emit('toast', 'Wi-Fi cleared — starting setup AP...');
+    emit('toast', 'Wi-Fi cleared - starting setup AP...');
   } catch (e) {
     emit('toast', `Error: ${(e as Error).message}`);
   }

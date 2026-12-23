@@ -152,6 +152,11 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${(bytes / 1073741824).toFixed(2)} GB`;
 }
 
+/** Plain byte count with thousands separators, like a DOS DIR listing. */
+export function formatCount(n: number): string {
+  return n.toLocaleString('en-US');
+}
+
 export function formatUptime(ms: number): string {
   const s = Math.floor(ms / 1000);
   const h = Math.floor(s / 3600);

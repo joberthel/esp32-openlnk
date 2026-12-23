@@ -1,68 +1,36 @@
 <template>
-  <TransitionRoot :show="open" as="template">
-    <Dialog @close="$emit('cancel')" class="relative z-50">
-      <TransitionChild
-        as="template"
-        enter="duration-150 ease-out"
-        enter-from="opacity-0"
-        enter-to="opacity-100"
-        leave="duration-100 ease-in"
-        leave-from="opacity-100"
-        leave-to="opacity-0"
-      >
-        <div class="fixed inset-0 bg-black/70 backdrop-blur-xs" aria-hidden="true" />
-      </TransitionChild>
-
-      <div class="fixed inset-0 flex items-center justify-center p-4">
-        <TransitionChild
-          as="template"
-          enter="duration-150 ease-out"
-          enter-from="opacity-0 scale-95"
-          enter-to="opacity-100 scale-100"
-          leave="duration-100 ease-in"
-          leave-from="opacity-100 scale-100"
-          leave-to="opacity-0 scale-95"
-        >
-          <DialogPanel class="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
-            <DialogTitle class="text-base font-semibold text-slate-100">{{ title }}</DialogTitle>
-            <DialogDescription v-if="description" class="mt-1 text-xs text-slate-400">
-              {{ description }}
-            </DialogDescription>
-            <label :for="inputId" class="mt-3 block text-xs font-medium text-slate-400">
-              {{ label }}
-              <input
-                :id="inputId"
-                ref="inputEl"
-                v-model="value"
-                type="text"
-                :maxlength="maxlength"
-                :placeholder="placeholder"
-                autocapitalize="characters"
-                autocomplete="off"
-                spellcheck="false"
-                class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 uppercase focus:border-amber-500 focus:outline-none"
-                @input="onInput"
-                @keyup.enter="submit"
-              />
-            </label>
-            <div class="mt-4 flex justify-end gap-2">
-              <BaseButton size="sm" @click="$emit('cancel')">Cancel</BaseButton>
-              <BaseButton variant="primary" size="sm" :disabled="!value.trim()" @click="submit">
-                {{ confirmLabel }}
-              </BaseButton>
-            </div>
-          </DialogPanel>
-        </TransitionChild>
-      </div>
-    </Dialog>
-  </TransitionRoot>
+  <DialogShell :open="open" :title="title" :description="description" @cancel="$emit('cancel')">
+    <div class="fld">
+      <label :for="inputId">{{ label }}</label>
+      <input
+        :id="inputId"
+        ref="inputEl"
+        v-model="value"
+        type="text"
+        :maxlength="maxlength"
+        :placeholder="placeholder"
+        autocapitalize="characters"
+        autocomplete="off"
+        spellcheck="false"
+        class="inp uppercase"
+        @input="onInput"
+        @keyup.enter="submit"
+      />
+    </div>
+    <template #actions>
+      <BaseButton @click="$emit('cancel')">Cancel</BaseButton>
+      <BaseButton variant="primary" :disabled="!value.trim()" @click="submit">
+        {{ confirmLabel }}
+      </BaseButton>
+    </template>
+  </DialogShell>
 </template>
 
 <script setup lang="ts">
 import { nextTick, ref, useId, watch } from 'vue';
-import { Dialog, DialogDescription, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue';
 import { normalizeDosInput } from '../../api';
 import BaseButton from './BaseButton.vue';
+import DialogShell from './DialogShell.vue';
 
 const props = withDefaults(
   defineProps<{

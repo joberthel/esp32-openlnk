@@ -1,151 +1,106 @@
 <template>
-  <div class="space-y-4">
-    <BaseCard title="Remote Serial Terminal (RS-232)">
-      <template #headerAction>
-        <div class="flex items-center gap-2 text-xs">
-          <span
-            aria-hidden="true"
-            class="h-2 w-2 rounded-full"
-            :class="connected ? 'bg-sky-400 shadow-[0_0_8px_#38bdf8]' : 'bg-slate-500'"
-          />
-          <span class="font-mono text-slate-300">
-            {{ connected ? `Connected @ ${baud} bps` : 'Disconnected' }}
-          </span>
-        </div>
-      </template>
+  <BaseCard title="COM1 terminal">
+    <template #headerAction>
+      <span role="status" class="hl">
+        {{ connected ? `Connected @ ${baud} bps` : 'Disconnected' }}
+      </span>
+    </template>
 
-      <!-- Controls -->
-      <div class="flex flex-wrap items-center gap-2">
-        <label class="flex items-center gap-2 text-xs font-medium text-slate-400">
-          <span>Baud</span>
-          <select
-            v-model.number="baud"
-            :disabled="toggling"
-            class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
-            @change="onBaudChange"
-          >
-            <option :value="1200">1200</option>
-            <option :value="2400">2400</option>
-            <option :value="4800">4800</option>
-            <option :value="9600">9600</option>
-            <option :value="19200">19200</option>
-            <option :value="38400">38400</option>
-            <option :value="57600">57600</option>
-            <option :value="115200">115200</option>
-          </select>
-        </label>
+    <!-- Controls -->
+    <div class="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+      <div class="flex flex-wrap items-center gap-4">
+        <label :for="baudId">Speed</label>
+        <select :id="baudId" v-model.number="baud" :disabled="toggling" class="inp sel !w-28" @change="onBaudChange">
+          <option :value="1200">1200</option>
+          <option :value="2400">2400</option>
+          <option :value="4800">4800</option>
+          <option :value="9600">9600</option>
+          <option :value="19200">19200</option>
+          <option :value="38400">38400</option>
+          <option :value="57600">57600</option>
+          <option :value="115200">115200</option>
+        </select>
 
-        <BaseButton
-          v-if="!connected"
-          variant="primary"
-          size="sm"
-          :loading="toggling"
-          loading-label="Connecting..."
-          @click="connect"
-        >
+        <BaseButton v-if="!connected" variant="primary" :loading="toggling" loading-label="Connecting..." @click="connect">
           Connect Terminal
         </BaseButton>
-        <BaseButton
-          v-else
-          variant="danger"
-          size="sm"
-          :loading="toggling"
-          loading-label="Disconnecting..."
-          @click="disconnect"
-        >
+        <BaseButton v-else variant="danger" :loading="toggling" loading-label="Disconnecting..." @click="disconnect">
           Disconnect (Resume OpenLNK)
         </BaseButton>
-
-        <div class="flex flex-wrap items-center gap-1.5 sm:ml-auto">
-          <BaseButton size="sm" :disabled="!connected" @click="sendControl(0x03)">
-            Ctrl+C
-          </BaseButton>
-          <BaseButton size="sm" :disabled="!connected" @click="sendBytes(new Uint8Array([0x0d]))">
-            Enter
-          </BaseButton>
-          <BaseButton
-            size="sm"
-            :class="localEcho ? 'border-amber-500/70 text-amber-300' : ''"
-            @click="localEcho = !localEcho"
-          >
-            Echo: {{ localEcho ? 'On' : 'Off' }}
-          </BaseButton>
-          <BaseButton size="sm" @click="clearScreen">
-            Clear
-          </BaseButton>
-        </div>
       </div>
 
-      <!-- DOS CTTY hint when disconnected -->
-      <div
-        v-if="!connected"
-        class="mt-3 rounded-lg border border-slate-800 bg-slate-950/80 px-3 py-2.5 text-xs text-slate-300"
-      >
-        <p class="font-medium text-slate-200">How to use with DOS:</p>
-        <ol class="mt-1 list-inside list-decimal space-y-0.5 text-slate-400">
-          <li>
-            Click <strong class="text-slate-200">Connect Terminal</strong> (temporarily pauses the OpenLNK drive server).
-          </li>
-          <li>
-            On your DOS PC, run <code class="rounded bg-slate-900 px-1 py-0.5 font-mono text-amber-300">MODE COM1:9600,N,8,1</code> (match baud) and then <code class="rounded bg-slate-900 px-1 py-0.5 font-mono text-amber-300">CTTY COM1</code>.
-          </li>
-          <li>
-            To return control to the DOS keyboard/screen, run <code class="rounded bg-slate-900 px-1 py-0.5 font-mono text-amber-300">CTTY CON</code>, then click <strong class="text-slate-200">Disconnect</strong>.
-          </li>
-        </ol>
+      <div class="btn-row">
+        <BaseButton :disabled="!connected" @click="sendControl(0x03)">Ctrl+C</BaseButton>
+        <BaseButton :disabled="!connected" @click="sendBytes(new Uint8Array([0x0d]))">Enter</BaseButton>
+        <button type="button" class="btn" :aria-pressed="localEcho" @click="localEcho = !localEcho">
+          Echo: {{ localEcho ? 'On' : 'Off' }}
+        </button>
+        <BaseButton @click="clearScreen">Clear</BaseButton>
       </div>
+    </div>
 
-      <!-- Terminal Viewport -->
-      <div
-        ref="screenEl"
-        tabindex="0"
-        role="textbox"
-        aria-label="DOS serial terminal"
-        aria-multiline="true"
-        class="mt-3 h-80 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-xs leading-snug text-emerald-300 select-text focus:border-amber-500 focus:outline-none sm:h-96 sm:text-[13px]"
-        @keydown="onTerminalKeyDown"
-        @paste="onTerminalPaste"
-      >
-        <div
-          v-for="(line, idx) in lines"
-          :key="idx"
-          class="min-h-[1.15em] whitespace-pre-wrap break-all"
-        >
-          <template v-if="idx === cursorRow">
-            <span>{{ line.slice(0, cursorCol) }}</span><span
-              class="inline-block min-w-[0.6em] bg-emerald-400/80 text-slate-950"
-              :class="connected ? 'animate-pulse' : 'opacity-40'"
-            >{{ line[cursorCol] || ' ' }}</span><span>{{ line.slice(cursorCol + 1) }}</span>
-          </template>
-          <template v-else>{{ line }}</template>
-        </div>
+    <!-- DOS CTTY hint when disconnected -->
+    <div v-if="!connected" class="copy bg-blue p-2 text-grey">
+      <p class="m-0 text-white">How to use with DOS:</p>
+      <ol class="m-0 list-inside list-decimal p-0">
+        <li>Select <span class="text-yellow">Connect Terminal</span>. This pauses the OpenLNK drive.</li>
+        <li>
+          On the DOS PC, type <span class="text-yellow">MODE COM1:9600,N,8,1</span> (match the speed) and then
+          <span class="text-yellow">CTTY COM1</span>.
+        </li>
+        <li>
+          To hand control back, type <span class="text-yellow">CTTY CON</span> here, then select
+          <span class="text-yellow">Disconnect</span>.
+        </li>
+      </ol>
+    </div>
+
+    <!-- Terminal Viewport -->
+    <div
+      ref="screenEl"
+      tabindex="0"
+      role="textbox"
+      aria-label="DOS serial terminal"
+      aria-multiline="true"
+      class="screen"
+      @keydown="onTerminalKeyDown"
+      @paste="onTerminalPaste"
+    >
+      <div v-for="(line, idx) in lines" :key="idx" class="screen-line">
+        <template v-if="idx === cursorRow">
+          <span>{{ line.slice(0, cursorCol) }}</span><span class="cur" :class="{ 'cur-off': !connected }">{{ line[cursorCol] || ' ' }}</span><span>{{ line.slice(cursorCol + 1) }}</span>
+        </template>
+        <template v-else>{{ line }}</template>
       </div>
+    </div>
 
-      <!-- Mobile / Line Input Bar -->
-      <form class="mt-2.5 flex gap-2" @submit.prevent="sendCommandLine">
-        <input
-          v-model="commandLine"
-          type="text"
-          :disabled="!connected"
-          placeholder="Type command & press Enter (or click terminal above for raw keys)..."
-          class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none disabled:opacity-50"
-        />
-        <BaseButton type="submit" variant="primary" size="sm" :disabled="!connected">
-          Send
-        </BaseButton>
-      </form>
+    <!-- Mobile / Line Input Bar -->
+    <form class="flex flex-wrap items-center gap-4" @submit.prevent="sendCommandLine">
+      <label :for="cmdId">C:\&gt;</label>
+      <input
+        :id="cmdId"
+        v-model="commandLine"
+        type="text"
+        :disabled="!connected"
+        placeholder="Type a DOS command"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        class="inp !w-auto flex-[1_1_160px]"
+      />
+      <BaseButton type="submit" variant="primary" :disabled="!connected">Send</BaseButton>
+    </form>
 
-      <!-- Footer stats -->
-      <div class="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-slate-400">
-        <span>RX: {{ rxBytes }} B · TX: {{ txBytes }} B</span>
-        <span>Click terminal area for direct keystrokes (Ctrl+C, Backspace, Tab, Arrows)</span>
-      </div>
-    </BaseCard>
-  </div>
+    <!-- Footer stats -->
+    <div class="flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
+      <span>RX: {{ rxBytes }} B / TX: {{ txBytes }} B</span>
+      <span>Click the screen for direct keys (Ctrl+C, Backspace, Tab, Arrows)</span>
+    </div>
+  </BaseCard>
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue';
 import BaseButton from './ui/BaseButton.vue';
 import BaseCard from './ui/BaseCard.vue';
 import { apiJson, type SystemStatus, type TerminalReadResult } from '../api';
@@ -167,6 +122,9 @@ const CP437_HIGH =
   '≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
 
 const MAX_SCROLLBACK = 500;
+
+const baudId = useId();
+const cmdId = useId();
 
 const connected = ref(false);
 const toggling = ref(false);

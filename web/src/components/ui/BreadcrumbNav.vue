@@ -1,54 +1,29 @@
 <template>
   <nav aria-label="Breadcrumb">
-    <ol class="flex flex-wrap items-center gap-1 font-mono text-sm">
+    <ol class="flex flex-wrap items-center">
       <li>
-        <span
-          v-if="segments.length === 0"
-          aria-current="page"
-          class="rounded px-1.5 py-0.5 font-semibold text-slate-100"
-        >
-          {{ rootLabel }}
-        </span>
+        <span v-if="segments.length === 0" aria-current="page" class="text-white">{{ rootLabel }}\</span>
         <button
           v-else
           type="button"
           :aria-label="`Go to root ${rootLabel}`"
-          class="rounded px-1.5 py-0.5 text-sky-400 transition hover:bg-slate-800 hover:underline"
+          class="act px-0"
           @click="$emit('navigate', '/')"
         >
-          {{ rootLabel }}
+          {{ rootLabel }}\
         </button>
       </li>
 
-      <template v-for="(seg, idx) in segments" :key="seg.path">
-        <li aria-hidden="true" class="flex items-center text-slate-500">
-          <ChevronRightIcon class="h-4 w-4" />
-        </li>
-        <li>
-          <span
-            v-if="idx === segments.length - 1"
-            aria-current="page"
-            class="rounded px-1.5 py-0.5 font-semibold text-slate-100"
-          >
-            {{ seg.name }}
-          </span>
-          <button
-            v-else
-            type="button"
-            class="rounded px-1.5 py-0.5 text-sky-400 transition hover:bg-slate-800 hover:underline"
-            @click="$emit('navigate', seg.path)"
-          >
-            {{ seg.name }}
-          </button>
-        </li>
-      </template>
+      <li v-for="(seg, idx) in segments" :key="seg.path">
+        <span v-if="idx === segments.length - 1" aria-current="page" class="text-white">{{ seg.name }}\</span>
+        <button v-else type="button" class="act px-0" @click="$emit('navigate', seg.path)">{{ seg.name }}\</button>
+      </li>
     </ol>
   </nav>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ChevronRightIcon } from '@heroicons/vue/20/solid';
 
 const props = defineProps<{
   rootLabel: string;

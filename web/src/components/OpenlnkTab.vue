@@ -1,31 +1,61 @@
 <template>
-  <div class="space-y-4">
-    <BaseCard title="Live Status (RS-232 / OpenLNK)">
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="DOS Link" :value="linkLabel" />
-        <StatCard
-          label="Baud Rate"
-          :value="`${status?.openlnk.current_baud || 9600} / ${status?.openlnk.max_baud || 115200}`"
-        />
-        <StatCard
-          label="Frames RX / TX"
-          :value="`${status?.openlnk.frames_rx_ok || 0} / ${status?.openlnk.frames_tx_ok || 0}`"
-        />
-        <StatCard
-          label="Keepalives / Err"
-          :value="`${status?.openlnk.keepalives_ok || 0} / ${status?.openlnk.frames_rx_err || 0}`"
-        />
-      </div>
-    </BaseCard>
+  <div class="flex flex-col gap-8">
+    <div class="flex flex-wrap gap-8">
+      <BaseCard title="Link status" class="flex-[1_1_300px]">
+        <div class="rows">
+          <StatRow label="DOS PC" :value="linkLabel" />
+          <StatRow
+            label="Speed"
+            :value="`${status?.openlnk.current_baud || 9600} / ${status?.openlnk.max_baud || 115200} bps`"
+          />
+          <StatRow label="Frames received" :value="formatCount(status?.openlnk.frames_rx_ok || 0)" />
+          <StatRow label="Frames sent" :value="formatCount(status?.openlnk.frames_tx_ok || 0)" />
+          <StatRow label="Keepalives" :value="formatCount(status?.openlnk.keepalives_ok || 0)" />
+          <StatRow label="Receive errors" :value="formatCount(status?.openlnk.frames_rx_err || 0)" />
+        </div>
+      </BaseCard>
 
-    <BaseCard title="Connection & Drive Settings">
-      <div class="grid gap-4 sm:grid-cols-2">
-        <label class="block text-xs font-medium text-slate-400">
-          Max Baud Rate
-          <select
-            v-model.number="form.max_baud"
-            class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
-          >
+      <BaseCard title="Event log" tone="black" class="flex-[1_1_300px]">
+        <div
+          role="log"
+          aria-live="polite"
+          aria-label="OpenLNK event log"
+          tabindex="0"
+          class="flex max-h-56 flex-col gap-2 overflow-y-auto"
+        >
+          <div v-if="!eventsReversed.length">No events yet</div>
+          <div v-for="(ev, idx) in eventsReversed" :key="idx">
+            <span class="hl">[{{ formatUptime(ev.t) }}]</span> {{ ev.msg }}
+          </div>
+        </div>
+      </BaseCard>
+    </div>
+
+    <BaseCard title="Drive settings">
+      <div class="fields">
+        <div class="fld">
+          <label :for="ids.drive">Drive letter</label>
+          <select :id="ids.drive" v-model="form.drive_letter" class="inp sel">
+            <option v-for="l in driveLetters" :key="l" :value="l">{{ l }}:</option>
+          </select>
+        </div>
+
+        <div class="fld">
+          <label :for="ids.label">Volume label</label>
+          <input
+            :id="ids.label"
+            v-model="form.volume_label"
+            type="text"
+            maxlength="11"
+            placeholder="OPENLNK"
+            class="inp uppercase"
+          />
+          <span class="fld-hint">Up to 11 characters, A-Z and 0-9</span>
+        </div>
+
+        <div class="fld">
+          <label :for="ids.baud">Fastest speed</label>
+          <select :id="ids.baud" v-model.number="form.max_baud" class="inp sel">
             <option :value="1200">1200 bps</option>
             <option :value="2400">2400 bps</option>
             <option :value="4800">4800 bps</option>
@@ -35,81 +65,41 @@
             <option :value="57600">57600 bps</option>
             <option :value="115200">115200 bps (16550A)</option>
           </select>
-        </label>
+        </div>
 
-        <label class="block text-xs font-medium text-slate-400">
-          Idle Disconnect Timeout (ms, 0 = off)
+        <div class="fld">
+          <label :for="ids.idle">Disconnect when idle, in ms</label>
           <input
+            :id="ids.idle"
             v-model.number="form.idle_disconnect_ms"
             type="number"
             min="0"
             max="600000"
             step="500"
-            class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
+            class="inp"
           />
-        </label>
-
-        <label class="block text-xs font-medium text-slate-400">
-          Server Drive Letter
-          <select
-            v-model="form.drive_letter"
-            class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-500 focus:outline-none"
-          >
-            <option v-for="l in driveLetters" :key="l" :value="l">{{ l }}:</option>
-          </select>
-        </label>
-
-        <label class="block text-xs font-medium text-slate-400">
-          Volume Label (max 11 chars, A-Z / 0-9)
-          <input
-            v-model="form.volume_label"
-            type="text"
-            maxlength="11"
-            placeholder="OPENLNK"
-            class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 uppercase focus:border-amber-500 focus:outline-none"
-          />
-        </label>
+          <span class="fld-hint">0 turns this off</span>
+        </div>
       </div>
 
-      <div class="mt-4 space-y-3 border-t border-slate-800 pt-4">
-        <ToggleSwitch
-          v-model="form.echo_pacing"
-          label="Enable Echo Pacing"
-          description="Recommended for 3-wire RS-232 null-modem cables"
-        />
-        <ToggleSwitch
-          v-model="form.read_only"
-          label="Write-Protect for DOS (Read-Only)"
-          description="Blocks writes from the DOS PC (returns DOS Write Protect error)"
-        />
-      </div>
+      <ToggleSwitch
+        v-model="form.echo_pacing"
+        label="Echo pacing"
+        description="Recommended for 3-wire RS-232 null-modem cables"
+      />
+      <ToggleSwitch
+        v-model="form.read_only"
+        label="Write-protect for DOS"
+        description="The DOS PC can read files but not change them (DOS write protect error)"
+      />
 
-      <div class="mt-5 flex flex-wrap gap-2">
+      <div class="btn-row">
         <BaseButton variant="primary" :loading="saving" loading-label="Saving..." @click="save">
           Save &amp; Apply
         </BaseButton>
         <BaseButton variant="danger" @click="formatConfirmOpen = true">
           {{ status?.sd.backend === 'flash' ? 'Format Internal Flash (FAT12)' : 'Format SD as FAT16' }}
         </BaseButton>
-      </div>
-    </BaseCard>
-
-    <BaseCard title="Event Log">
-      <div
-        role="log"
-        aria-live="polite"
-        aria-label="OpenLNK event log"
-        tabindex="0"
-        class="max-h-56 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-xs text-slate-300"
-      >
-        <div v-if="!eventsReversed.length" class="text-slate-400">No events yet</div>
-        <div
-          v-for="(ev, idx) in eventsReversed"
-          :key="idx"
-          class="border-b border-slate-900 py-1 last:border-none"
-        >
-          <span class="text-slate-400">[{{ formatUptime(ev.t) }}]</span> {{ ev.msg }}
-        </div>
       </div>
     </BaseCard>
 
@@ -124,13 +114,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, useId, watch } from 'vue';
 import BaseButton from './ui/BaseButton.vue';
 import BaseCard from './ui/BaseCard.vue';
-import StatCard from './ui/StatCard.vue';
+import StatRow from './ui/StatRow.vue';
 import ToggleSwitch from './ui/ToggleSwitch.vue';
 import FormatStorageDialog from './FormatStorageDialog.vue';
-import { apiJson, formatUptime, type AppSettings, type SystemStatus } from '../api';
+import { apiJson, formatCount, formatUptime, type AppSettings, type SystemStatus } from '../api';
 
 const props = defineProps<{
   status: SystemStatus | null;
@@ -143,6 +133,8 @@ const emit = defineEmits<{
   reloadSettings: [];
 }>();
 
+const uid = useId();
+const ids = { drive: `${uid}-drive`, label: `${uid}-label`, baud: `${uid}-baud`, idle: `${uid}-idle` };
 const driveLetters = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
 const formatConfirmOpen = ref(false);
 const saving = ref(false);

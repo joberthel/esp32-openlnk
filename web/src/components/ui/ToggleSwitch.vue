@@ -1,19 +1,11 @@
 <template>
   <SwitchGroup as="div" class="flex items-center justify-between gap-4">
-    <SwitchLabel class="cursor-pointer text-sm text-slate-200">
-      {{ label }}
-      <span v-if="description" class="block text-xs text-slate-400">{{ description }}</span>
+    <SwitchLabel class="flex min-w-0 cursor-pointer flex-col gap-1">
+      <span>{{ label }}</span>
+      <span v-if="description" class="fld-hint">{{ description }}</span>
     </SwitchLabel>
-    <Switch
-      :modelValue="modelValue"
-      @update:modelValue="$emit('update:modelValue', $event)"
-      :class="modelValue ? 'bg-amber-500' : 'bg-slate-700'"
-      class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors"
-    >
-      <span
-        :class="modelValue ? 'translate-x-5' : 'translate-x-0'"
-        class="pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform"
-      />
+    <Switch :modelValue="modelValue" class="tog" @update:modelValue="$emit('update:modelValue', $event)">
+      <span class="tog-knob" aria-hidden="true">{{ modelValue ? 'ON' : 'OFF' }}</span>
     </Switch>
   </SwitchGroup>
 </template>

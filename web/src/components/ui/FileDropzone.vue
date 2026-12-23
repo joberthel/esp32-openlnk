@@ -1,42 +1,28 @@
 <template>
-  <div>
+  <div class="flex flex-col gap-4">
     <div
       role="button"
       tabindex="0"
       :aria-label="ariaLabel"
-      class="cursor-pointer rounded-xl border-2 border-dashed p-4 text-center transition sm:p-6"
-      :class="dragging ? 'border-amber-400 bg-amber-500/10' : 'border-slate-700 bg-slate-950/50 hover:border-slate-600'"
+      class="drop cursor-pointer"
+      :class="{ 'drop-on': dragging }"
       @click="inputEl?.click()"
-      @keydown.enter.prevent="inputEl?.click()"
-      @keydown.space.prevent="inputEl?.click()"
+      @keydown.enter.self.prevent="inputEl?.click()"
+      @keydown.space.self.prevent="inputEl?.click()"
       @dragenter.prevent="dragging = true"
       @dragover.prevent="dragging = true"
       @dragleave.prevent="dragging = false"
       @drop.prevent="onDrop"
     >
-      <ArrowUpTrayIcon aria-hidden="true" class="mx-auto mb-2 h-7 w-7 text-amber-400/80" />
-      <p class="text-sm text-slate-200">
-        <span class="font-semibold text-amber-400">{{ cta }}</span> or click to select
-        <template v-if="allowDirectory">
-          ·
-          <button
-            type="button"
-            class="font-semibold text-amber-400 underline decoration-amber-400/50 underline-offset-2 hover:text-amber-300"
-            @click.stop="dirInputEl?.click()"
-          >
-            select folder
-          </button>
-        </template>
-      </p>
-      <p v-if="hint" class="mt-1 text-xs text-slate-400">{{ hint }}</p>
-      <input
-        ref="inputEl"
-        type="file"
-        :accept="accept"
-        :multiple="multiple"
-        class="hidden"
-        @change="onPick"
-      />
+      <span class="hl">{{ cta }}</span>
+      <span>
+        or click to select<template v-if="allowDirectory">
+          or
+          <button type="button" class="link-btn" @click.stop="dirInputEl?.click()">select folder</button></template
+        >.
+      </span>
+      <span v-if="hint" class="copy">{{ hint }}</span>
+      <input ref="inputEl" type="file" :accept="accept" :multiple="multiple" class="hidden" @change="onPick" />
       <input
         v-if="allowDirectory"
         ref="dirInputEl"
@@ -48,28 +34,19 @@
       />
     </div>
 
-    <div v-if="progress?.active" class="mt-3 space-y-1.5">
-      <div class="flex justify-between text-xs text-slate-400">
-        <span>{{ progress.label }}</span>
-        <span class="font-mono">{{ progress.pct }}%</span>
+    <div v-if="progress?.active" class="flex flex-col gap-2">
+      <div class="flex flex-wrap justify-between gap-x-4">
+        <span class="min-w-0 break-all">{{ progress.label }}</span>
+        <span>{{ progress.pct }}%</span>
       </div>
-      <div
-        role="progressbar"
-        :aria-valuenow="progress.pct"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        :aria-label="progress.label"
-        class="h-2 overflow-hidden rounded-full border border-slate-800 bg-slate-950"
-      >
-        <div class="h-full bg-amber-500 transition-all duration-150" :style="{ width: `${progress.pct}%` }" />
-      </div>
+      <BlockMeter :pct="progress.pct" :label="progress.label" :cells="24" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { ArrowUpTrayIcon } from '@heroicons/vue/24/outline';
+import BlockMeter from './BlockMeter.vue';
 
 export interface UploadEntry {
   file: File;
